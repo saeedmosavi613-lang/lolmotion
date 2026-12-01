@@ -1,5 +1,4 @@
-
-name: LOLMOTION Daily Workflow
+name: LOLMOTION Video Generator
 
 on:
   workflow_dispatch:
@@ -7,14 +6,33 @@ on:
     - cron: "0 6 * * *"
 
 jobs:
-  setup:
+  generate:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Send Telegram Test Message
+      - name: Get project
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Generate videos
+        run: python generate.py
+
+      - name: Send videos to Telegram
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHAT_ID: ${{ secrets.CHAT_ID }}
         run: |
-          curl -sS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
-            --data-urlencode "chat_id=${CHAT_ID}" \
-            --data-urlencode "text=🚀 LOLMOTION is connected to GitHub Actions! Telegram delivery test successful."
+          for file in video_*.mp4; do
+            curl -f -sS -X POST \
+              "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
+              -F "chat_id=${CHAT_ID}" \
+              -F "video=@${file}" \
+              -F "caption=LOLMOTION Daily Comedy"
+          done
