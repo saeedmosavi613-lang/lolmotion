@@ -1,0 +1,15 @@
+name: LOLMOTION Daily Workflow
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * *"
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start LOLMOTION
+        run: |
+          echo "LOLMOTION automation started"
+          echo "Daily workflow is active"
