@@ -1,3 +1,4 @@
+
 name: LOLMOTION Video Generator
 
 on:
@@ -10,10 +11,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Get project
+      - name: Checkout project
         uses: actions/checkout@v4
 
-      - name: Set up Python
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -24,15 +25,22 @@ jobs:
       - name: Generate videos
         run: python generate.py
 
-      - name: Send videos to Telegram
+      - name: Send videos to Telegram for approval
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHAT_ID: ${{ secrets.CHAT_ID }}
         run: |
+          set -e
+
           for file in video_*.mp4; do
+            name="${file%.mp4}"
+
+            keyboard="{\"inline_keyboard\":[[{\"text\":\"✅ تأیید\",\"callback_data\":\"approve:${name}\"},{\"text\":\"❌ رد\",\"callback_data\":\"reject:${name}\"}]]}"
+
             curl -f -sS -X POST \
               "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
               -F "chat_id=${CHAT_ID}" \
               -F "video=@${file}" \
-              -F "caption=LOLMOTION Daily Comedy"
+              -F "caption=LOLMOTION | ${name} - بررسی و تأیید کن" \
+              -F "reply_markup=${keyboard}"
           done
