@@ -1,3 +1,4 @@
+
 name: LOLMOTION Daily Workflow
 
 on:
@@ -9,7 +10,11 @@ jobs:
   setup:
     runs-on: ubuntu-latest
     steps:
-      - name: Start LOLMOTION
+      - name: Send Telegram Test Message
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
         run: |
-          echo "LOLMOTION automation started"
-          echo "Daily workflow is active"
+          curl -sS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${CHAT_ID}" \
+            --data-urlencode "text=🚀 LOLMOTION is connected to GitHub Actions! Telegram delivery test successful."
