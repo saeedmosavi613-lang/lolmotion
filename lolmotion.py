@@ -52,7 +52,7 @@ class ComedyWriter:
                    json.dumps(previous,ensure_ascii=False))
         else:
             prompt=("یک داستان طنز فارسی کاملاً تازه و جسورانه اما غیرتوهین‌آمیز برای ویدئوی ۶۰ تا ۷۵ ثانیه‌ای بساز. "+
-                    "فقط JSON شامل title,hook,category,narration,scenes باشد. scenes آرایه ۶ تا ۹ شیء با fa و en، زیرنویس انگلیسی طبیعی و کوتاه، پایان غافلگیرکننده. موضوع: "+topic["topic"])
+                    "فقط JSON شامل title,hook,category,narration,scenes باشد. scenes آرایه ۶ تا ۹ شیء با fa و en، زیرنویس انگلیسی طبیعی و کوتاه، روایت فارسی ۱۱۰ تا ۱۳۰ کلمه برای صدای حداقل ۶۰ ثانیه‌ای، پایان غافلگیرکننده. موضوع: "+topic["topic"])
         try:
             data=gemini(prompt)
             if data and len(data.get("scenes",[]))>=5 and data.get("narration"): return data
@@ -84,7 +84,7 @@ class VideoEditor:
         outdir.mkdir(parents=True,exist_ok=True)
         vid=outdir/f"{story['id']}.mp4"; audiofile=outdir/f"{story['id']}.mp3"
         async def voiceover():
-            await edge_tts.Communicate(story["narration"]+" "+" ".join(s["fa"] for s in story["scenes"]),voice,rate="-8%").save(str(audiofile))
+            await edge_tts.Communicate(story["narration"]+" "+story["hook"]+" "+" ".join(s["fa"] for s in story["scenes"])+" اگر از این داستان خوشت آمد، صفحه را دنبال کن تا قسمت بعدی را از دست ندهی.",voice,rate="-8%").save(str(audiofile))
         asyncio.run(voiceover())
         audio=AudioFileClip(str(audiofile)); duration=max(60.0,float(audio.duration)); W,H=720,1280
         def font(size,bold=False):
@@ -134,7 +134,7 @@ class PublishingManager:
     def send(self,path,story,score,env):
         token,chat=env.get("BOT_TOKEN"),env.get("CHAT_ID")
         if not token or not chat: raise RuntimeError("GitHub secrets BOT_TOKEN and CHAT_ID are required")
-        caption=(f"🎬 LOLMOTION | {story['title']}\n\n{story['hook']}\n\n{story.get('caption_en','A little comedy, a lot of truth.')}\n\n#LOLMOTION #طنز #Comedy #Funny\nکیفیت: {score}/100\nدسته: {story['category']}\nشناسه: {story['id']}")[:1024]
+        caption=(f"🎬 LOLMOTION | {story['title']}\nدسته: {story['category']}\nشناسه: {story['id']}\nکیفیت: {score}/100\n\n{story['hook']}\n\n{story.get('caption_en','A little comedy, a lot of truth.')}\n\n#LOLMOTION #طنز #Comedy #Funny")[:1024]
         keyboard={"inline_keyboard":[[{"text":"✅ تأیید انتشار","callback_data":"approve:"+story["id"]},{"text":"❌ رد","callback_data":"reject:"+story["id"]}]]}
         with path.open("rb") as f:
             r=requests.post(f"https://api.telegram.org/bot{token}/sendVideo",data={"chat_id":chat,"caption":caption,"reply_markup":json.dumps(keyboard,ensure_ascii=False)},files={"video":(path.name,f,"video/mp4")},timeout=180)
