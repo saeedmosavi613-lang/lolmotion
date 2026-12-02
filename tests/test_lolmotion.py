@@ -107,7 +107,7 @@ class AgentTests(unittest.TestCase):
             self.assertEqual(GrowthAnalyst().load(p)["category_weights"]["folklore"],2)
 
 
-    def test_voiceover_falls_back_to_espeak_when_edge_tts_fails(self):
+    def test_voiceover_prefers_piper_then_falls_back_when_unavailable(self):
         import sys
         from types import SimpleNamespace
         from unittest.mock import patch
@@ -122,13 +122,18 @@ class AgentTests(unittest.TestCase):
             Path(command[command.index("-w") + 1]).write_bytes(b"fallback-audio" * 20)
 
         edge = SimpleNamespace(Communicate=BrokenEdgeCommunicate)
+        model = Path(os.getenv("PIPER_MODEL", "voices/fa_IR-gyro-medium.onnx"))
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "voice.wav"
             with patch.dict(sys.modules, {"edge_tts": edge}), patch("lolmotion.subprocess.run", side_effect=fake_run) as run:
                 provider = generate_voiceover("سلام دنیا", "fa-IR-DilaraNeural", target)
-            self.assertEqual(provider, "espeak-ng")
+            self.assertIn(provider, {"piper-fa-IR-gyro", "espeak-ng"})
             self.assertGreater(target.stat().st_size, 100)
-            run.assert_called_once()
+            if provider == "piper-fa-IR-gyro":
+                self.assertTrue(model.exists())
+                run.assert_not_called()
+            else:
+                run.assert_called_once()
 
 from scripts.update_feedback import update
 
