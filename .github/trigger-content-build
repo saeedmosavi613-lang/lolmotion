@@ -1,1 +1,6 @@
-Create ONE LOCKED PILOT: run LOLMOTION_EXPERIMENT=nasreddin_ai_donkey with REQUIRE_AI_ILLUSTRATIONS=1. The story must be exactly 'ملانصرالدین و الاغ هوشمند' from experimental_nasreddin_story(); do not use trends or fallback stories. Generate seven original cinematic 2D storybook/comic AI illustrations with stable Nasreddin and donkey character identity across scenes, Persian narration, English subtitles, vertical 9:16. If any image generation fails, reject the run and do not send a low-quality fallback video. Telegram approval only; never publish to TikTok.
+FINAL PILOT REQUEST — create exactly ONE experimental video, not the normal two-video batch.
+Locked story: ملانصرالدین و الاغ هوشمند.
+Use experimental_nasreddin_story() only; no trend selection, no alternate subject, no LLM rewrite.
+Generate all seven original AI-illustrated scenes in cinematic 2D storybook/comic style with stable Nasreddin and donkey character identity, Persian narration and English subtitles, vertical 9:16.
+AI image generation is mandatory. If any scene image fails, fail the run and do not send any fallback video to Telegram.
+Send to Telegram for review only. Never publish to TikTok.
