@@ -2,7 +2,7 @@ import os
 import json, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
-from lolmotion import ComedyWriter, QualityController, VoiceDirector, GrowthAnalyst, BugFixer, FALLBACKS, wrap_text, build_narration, pad_audio_to_duration
+from lolmotion import ComedyWriter, QualityController, VoiceDirector, GrowthAnalyst, BugFixer, FALLBACKS, wrap_text, build_narration, pad_audio_to_duration, draw_animated_scene
 
 class AgentTests(unittest.TestCase):
     def test_bugfixer_repairs_empty_and_whitespace_captions(self):
@@ -178,6 +178,24 @@ class GeminiResilienceTests(unittest.TestCase):
         self.assertIn("models/gemini-3.8-flash:generateContent", post.call_args_list[0].args[0])
         self.assertIn("models/gemini-3.5-flash-lite:generateContent", post.call_args_list[2].args[0])
 
+
+
+class AnimatedSceneTests(unittest.TestCase):
+    def test_scene_animation_changes_character_pose_and_moving_prop(self):
+        import numpy as np
+        from PIL import Image
+        base = np.zeros((1280, 720, 3), dtype=np.uint8)
+        first = draw_animated_scene(base, 0.0, 0, 8.0)
+        later = draw_animated_scene(base, 1.7, 0, 8.0)
+        self.assertEqual(first.shape, (1280, 720, 3))
+        self.assertGreater(float(np.mean(np.abs(first.astype(np.int16) - later.astype(np.int16)))), 1.0)
+
+    def test_animated_scene_draws_inside_vertical_frame(self):
+        import numpy as np
+        base = np.zeros((1280, 720, 3), dtype=np.uint8)
+        frame = draw_animated_scene(base, 2.0, 3, 9.0)
+        self.assertEqual(frame.dtype, np.uint8)
+        self.assertGreater(int(frame[450, 360].sum()), 0)
 
 if __name__=="__main__": unittest.main()
 
