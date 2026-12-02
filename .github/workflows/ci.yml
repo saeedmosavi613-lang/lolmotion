@@ -1,0 +1,29 @@
+name: LOLMOTION CI
+
+on:
+  push:
+    branches: [feature/agent-pipeline-v1]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install system media probe
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Compile Python
+        run: python -m compileall -q lolmotion.py generate.py scripts tests
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Check Worker JavaScript syntax
+        run: node --check cloudflare-worker/index.js

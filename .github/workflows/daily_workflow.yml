@@ -1,46 +1,54 @@
-
-name: LOLMOTION Video Generator
+name: LOLMOTION Daily Content Factory
 
 on:
   workflow_dispatch:
+    inputs:
+      count:
+        description: Number of videos to prepare
+        required: false
+        default: "2"
   schedule:
     - cron: "0 6 * * *"
 
+permissions:
+  contents: read
+
+concurrency:
+  group: lolmotion-daily-content
+  cancel-in-progress: false
+
 jobs:
-  generate:
+  create-review-videos:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 45
+    env:
+      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+      CHAT_ID: ${{ secrets.CHAT_ID }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash' }}
+      DAILY_VIDEO_TARGET: ${{ github.event.inputs.count || '2' }}
+      PYTHONUNBUFFERED: "1"
     steps:
-      - name: Checkout project
-        uses: actions/checkout@v4
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - name: Install FFmpeg and Persian fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
+          cache: pip
       - name: Install dependencies
-        run: pip install -r requirements.txt
-
-      - name: Generate videos
-        run: python generate.py
-
-      - name: Send videos to Telegram for approval
-        env:
-          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          CHAT_ID: ${{ secrets.CHAT_ID }}
-        run: |
-          set -e
-
-          for file in video_*.mp4; do
-            name="${file%.mp4}"
-
-            keyboard="{\"inline_keyboard\":[[{\"text\":\"✅ تأیید\",\"callback_data\":\"approve:${name}\"},{\"text\":\"❌ رد\",\"callback_data\":\"reject:${name}\"}]]}"
-
-            curl -f -sS -X POST \
-              "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
-              -F "chat_id=${CHAT_ID}" \
-              -F "video=@${file}" \
-              -F "caption=LOLMOTION | ${name} - بررسی و تأیید کن" \
-              -F "reply_markup=${keyboard}"
-          done
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+      - name: Generate, review and send videos to Telegram
+        run: python generate.py --count "$DAILY_VIDEO_TARGET"
+      - name: Save output artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lolmotion-output-${{ github.run_number }}
+          path: output/
+          if-no-files-found: warn
+          retention-days: 7
