@@ -293,10 +293,10 @@ class CloudflareIllustrationTests(unittest.TestCase):
                     {"title":"ملانصرالدین و الاغ هوشمند","character_bible":"Nasreddin and donkey"},
                     {"image_prompt":"Persian bazaar scene"}, 0, Path(tmp)
                 )
-        self.assertTrue(target.exists())
-        self.assertEqual(target.suffix, ".jpg")
-        with Image.open(target) as image:
-            self.assertEqual(image.size, (256, 256))
+                self.assertTrue(target.exists())
+                self.assertEqual(target.suffix, ".jpg")
+                with Image.open(target) as image:
+                    self.assertEqual(image.size, (256, 256))
         self.assertEqual(post.call_args.args[0], "https://worker.example/generate-image")
         self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer test-token")
         self.assertEqual(post.call_args.kwargs["json"]["steps"], 4)
