@@ -287,43 +287,189 @@ class RealFootageProvider:
 
 
 def draw_animated_scene(base_frame, t, scene_index, duration):
-    """Overlay an original, frame-by-frame cartoon vignette on each story scene."""
+    """Render a lively, layered 2.5D cartoon scene with expressive acting and comic timing."""
     import math
     import numpy as np
     from PIL import Image, ImageDraw
-    frame = Image.fromarray(np.asarray(base_frame).astype("uint8")).convert("RGB")
-    draw = ImageDraw.Draw(frame)
-    draw.rounded_rectangle((34, 300, 686, 630), radius=34, fill=(25, 31, 65), outline=(255, 207, 86), width=3)
-    draw.ellipse((65, 325, 655, 610), fill=(35, 46, 88))
-    for k in range(7):
-        x, y = 95 + k * 88, 360 + (k % 3) * 54
-        draw.ellipse((x, y, x + 9, y + 9), fill=(255, 207, 86))
-    phase = (float(t) / max(float(duration), 0.1)) * math.tau * 2
-    bob, sway = int(12 * math.sin(phase * 2.4 + scene_index)), int(34 * math.sin(phase + scene_index * 0.7))
-    colors = [(255, 174, 92), (103, 205, 190), (224, 139, 191), (150, 175, 255)]
-    for person, center_x in enumerate((260 + sway, 470 - sway // 2)):
-        cy, skin = 475 + bob * (1 if person == 0 else -1), (242, 190, 150)
-        shirt = colors[(scene_index + person) % len(colors)]
-        step = int(22 * math.sin(phase * 2.0 + person * math.pi))
-        draw.line((center_x - 12, cy + 75, center_x - 25 + step, cy + 132), fill=(32, 35, 53), width=17)
-        draw.line((center_x + 12, cy + 75, center_x + 25 - step, cy + 132), fill=(32, 35, 53), width=17)
-        draw.ellipse((center_x - 48 + step, cy + 122, center_x - 8 + step, cy + 143), fill=(245, 207, 125))
-        draw.ellipse((center_x + 8 - step, cy + 122, center_x + 48 - step, cy + 143), fill=(245, 207, 125))
-        draw.rounded_rectangle((center_x - 43, cy + 5, center_x + 43, cy + 91), radius=24, fill=shirt, outline=(245, 238, 220), width=3)
-        arm = int(38 * math.sin(phase * 1.7 + person * 2))
-        draw.line((center_x - 35, cy + 25, center_x - 72, cy + 52 + arm), fill=skin, width=17)
-        draw.line((center_x + 35, cy + 25, center_x + 72, cy + 48 - arm), fill=skin, width=17)
-        draw.ellipse((center_x - 38, cy - 75, center_x + 38, cy + 2), fill=skin, outline=(255, 230, 205), width=3)
-        draw.ellipse((center_x - 17, cy - 45, center_x - 8, cy - 35), fill=(35, 35, 48))
-        draw.ellipse((center_x + 8, cy - 45, center_x + 17, cy - 35), fill=(35, 35, 48))
-        mouth = int(5 + 4 * (1 + math.sin(phase * 2 + person)) / 2)
-        draw.arc((center_x - 14, cy - 30, center_x + 14, cy - 30 + mouth * 3), 0, 180, fill=(120, 48, 55), width=3)
-    prop_x, prop_y = int(360 + 170 * math.sin(phase * 1.3)), int(470 + 42 * math.cos(phase * 2.1))
-    prop_colors = [(255, 207, 86), (255, 120, 110), (140, 210, 255), (195, 160, 255)]
-    draw.ellipse((prop_x - 23, prop_y - 23, prop_x + 23, prop_y + 23), fill=prop_colors[scene_index % 4], outline="white", width=3)
-    draw.ellipse((prop_x - 7, prop_y - 7, prop_x + 7, prop_y + 7), fill=(35, 40, 70))
-    return np.asarray(frame)
 
+    frame = Image.fromarray(np.asarray(base_frame).astype("uint8")).convert("RGB")
+    # Supersampled illustration panel: clean curves and crisp silhouettes on mobile.
+    scale = 2
+    panel = Image.new("RGB", (652 * scale, 330 * scale), (20, 25, 50))
+    d = ImageDraw.Draw(panel)
+    def xy(box):
+        return tuple(int(v * scale) for v in box)
+    def ellipse(box, fill, outline=None, width=1):
+        d.ellipse(xy(box), fill=fill, outline=outline, width=max(1, int(width * scale)))
+    def rounded(box, radius, fill, outline=None, width=1):
+        d.rounded_rectangle(xy(box), radius=int(radius * scale), fill=fill, outline=outline, width=max(1, int(width * scale)))
+    def line(points, fill, width=2):
+        d.line([(int(x*scale), int(y*scale)) for x,y in points], fill=fill, width=max(1,int(width*scale)), joint="curve")
+    def polygon(points, fill, outline=None):
+        pts=[(int(x*scale),int(y*scale)) for x,y in points]
+        d.polygon(pts,fill=fill)
+        if outline: d.line(pts+[pts[0]],fill=outline,width=2*scale,joint="curve")
+
+    phase = float(t) * math.tau / max(float(duration), 0.5)
+    beat = math.sin(float(t) * 7.5)
+    bounce = abs(math.sin(float(t) * 5.2))
+    drift = math.sin(float(t) * 0.75) * 5
+    palettes = [
+        ((28,39,76),(87,115,163),(255,190,92)),
+        ((48,35,69),(139,82,120),(255,170,104)),
+        ((18,62,72),(48,132,132),(255,215,105)),
+        ((65,38,43),(157,91,72),(255,195,135)),
+        ((30,45,65),(75,108,125),(255,207,86)),
+        ((48,43,82),(105,91,159),(255,177,105)),
+    ]
+    sky, mid, accent = palettes[scene_index % len(palettes)]
+    # Rich twilight gradient and distant parallax scenery.
+    for y in range(330):
+        p=y/329
+        col=tuple(int(sky[k]*(1-p)+mid[k]*p) for k in range(3))
+        d.line((0,y*scale,652*scale,y*scale),fill=col,width=scale)
+    # Soft spotlight and floating atmosphere.
+    ellipse((105+drift, -105, 555+drift, 345), (min(255,sky[0]+17),min(255,sky[1]+18),min(255,sky[2]+27)))
+    for i in range(24):
+        sx=(i*83+int(t*13))%652
+        sy=18+(i*47)%190
+        r=1.2+(i%3)*0.6
+        ellipse((sx-r,sy-r,sx+r,sy+r), (230,225,196))
+    # Scene-specific sets, with depth and foreground silhouettes.
+    setting=scene_index%6
+    if setting in (0,4):
+        for i in range(6):
+            bx=i*120-25
+            h=90+(i*37)%90
+            rounded((bx,205-h,bx+82,250),5,(27,37,62))
+            for wx in range(3):
+                for wy in range(2):
+                    rounded((bx+12+wx*21,220-h+wy*28,bx+23+wx*21,232-h+wy*28),2,accent)
+    elif setting==1:
+        # Interior: framed picture, sofa and floor lamp.
+        rounded((55,52,180,151),10,(226,179,111))
+        rounded((65,62,170,141),5,(70,95,126))
+        line([(540,70),(540,230)],(240,213,160),5)
+        ellipse((510,45,570,105),accent)
+        rounded((390,190,625,265),22,(113,69,90))
+        rounded((410,175,600,230),18,(148,92,112))
+    elif setting==2:
+        # Market awning and colorful stalls.
+        rounded((25,115,627,260),12,(48,67,75))
+        for i in range(7):
+            polygon([(30+i*86,115),(73+i*86,65),(116+i*86,115)], [accent,(220,105,100),(95,190,174)][i%3])
+        for i in range(5):
+            ellipse((60+i*118,205,105+i*118,250),[(235,100,85),(245,185,75),(100,190,150)][i%3])
+    else:
+        # Storybook courtyard / village.
+        for i in range(5):
+            bx=20+i*135
+            rounded((bx,105+(i%2)*20,bx+110,260),8,(54,57,91))
+            polygon([(bx-10,110+(i%2)*20),(bx+55,55+(i%2)*20),(bx+120,110+(i%2)*20)],(171,91,84))
+            rounded((bx+38,170,bx+72,260),12,(31,36,57))
+    # Ground plane, cast shadows and perspective lines.
+    polygon([(0,250),(652,250),(652,330),(0,330)],(24,31,48))
+    for i in range(8):
+        line([(326,250),(i*105-50,330)],(45,55,75),1)
+    ellipse((105,265,305,303),(17,23,38))
+    ellipse((345,265,570,303),(17,23,38))
+    # Comic burst behind the action.
+    burst_x=326+int(18*math.sin(t*2.1)); burst_y=165+int(8*math.cos(t*2.8))
+    for i in range(12):
+        a=i*math.tau/12
+        x1=burst_x+math.cos(a)*63; y1=burst_y+math.sin(a)*63
+        x2=burst_x+math.cos(a)*83; y2=burst_y+math.sin(a)*83
+        line([(x1,y1),(x2,y2)],(accent[0],accent[1],accent[2]),2)
+
+    skin=(242,190,151); ink=(35,31,43)
+    shirt_colors=[(246,143,91),(75,192,177),(157,137,229),(236,190,76)]
+    # Two distinct characters, with walk cycles, squash/stretch and readable expressions.
+    for person,cx0 in enumerate((224,444)):
+        direction=1 if person==0 else -1
+        walk=math.sin(t*8.5+person*math.pi)
+        squash=1.0+0.055*math.sin(t*10+person)
+        cx=cx0+int(10*math.sin(t*1.2+person*1.7))+int(drift)
+        cy=203-int(12*bounce)+int(5*math.sin(t*5+person))
+        # Legs and shoes.
+        hip=cy+65
+        leg_a=walk*17; leg_b=-walk*17
+        line([(cx-13,hip),(cx-24+leg_a,cy+112)],ink,13)
+        line([(cx+13,hip),(cx+24+leg_b,cy+112)],ink,13)
+        ellipse((cx-43+leg_a,cy+103,cx-12+leg_a,cy+120),(247,194,112))
+        ellipse((cx+12+leg_b,cy+103,cx+43+leg_b,cy+120),(247,194,112))
+        # Body, collar and animated arms.
+        shirt=shirt_colors[(scene_index+person)%len(shirt_colors)]
+        rounded((cx-38,cy+7,cx+38,cy+83),22,shirt,(255,235,210),2)
+        polygon([(cx-15,cy+8),(cx,cy+25),(cx+15,cy+8)],(245,225,202))
+        arm_angle=math.sin(t*5+person*2.2)
+        left_hand=(cx-62,cy+45+arm_angle*27)
+        right_hand=(cx+62,cy+45-arm_angle*27)
+        line([(cx-32,cy+25),left_hand],skin,12)
+        line([(cx+32,cy+25),right_hand],skin,12)
+        ellipse((left_hand[0]-8,left_hand[1]-8,left_hand[0]+8,left_hand[1]+8),skin)
+        ellipse((right_hand[0]-8,right_hand[1]-8,right_hand[0]+8,right_hand[1]+8),skin)
+        # Large expressive head with hair, ears, nose and brows.
+        head_w=43*squash
+        ellipse((cx-head_w-5,cy-91,cx-head_w+10,cy-61),skin)
+        ellipse((cx+head_w-10,cy-91,cx+head_w+5,cy-61),skin)
+        ellipse((cx-head_w,cy-112,cx+head_w,cy-28),skin,(255,229,204),2)
+        hair=(45,35,43) if person==0 else (73,48,39)
+        if person==0:
+            ellipse((cx-43,cy-118,cx+44,cy-72),hair)
+            for j in range(5):
+                ellipse((cx-39+j*17,cy-116-(j%2)*7,cx-20+j*17,cy-94),hair)
+        else:
+            rounded((cx-43,cy-113,cx+43,cy-91),12,hair)
+            ellipse((cx-42,cy-105,cx-18,cy-69),hair)
+        eye_y=cy-77
+        pupil_shift=math.sin(t*2.8+person)*3
+        # Eyebrows lift in surprise; one character occasionally squints.
+        brow_lift=8*max(0,math.sin(t*3.3+person*2))
+        line([(cx-28,eye_y-10-brow_lift),(cx-10,eye_y-13+brow_lift*.2)],ink,4)
+        line([(cx+10,eye_y-13+brow_lift*.2),(cx+28,eye_y-10-brow_lift)],ink,4)
+        ellipse((cx-25,eye_y-3,cx-8,eye_y+17),(255,255,246))
+        ellipse((cx+8,eye_y-3,cx+25,eye_y+17),(255,255,246))
+        ellipse((cx-19+pupil_shift,eye_y+2,cx-10+pupil_shift,eye_y+13),ink)
+        ellipse((cx+14+pupil_shift,eye_y+2,cx+23+pupil_shift,eye_y+13),ink)
+        ellipse((cx-2,cy-67,cx+5,cy-59),(218,145,119))
+        mouth_open=(0.5+0.5*math.sin(t*6+person*2))>0.58
+        if mouth_open:
+            ellipse((cx-12,cy-56,cx+13,cy-37),(105,39,52))
+            ellipse((cx-5,cy-42,cx+7,cy-37),(255,190,180))
+        else:
+            line([(cx-12,cy-48),(cx,cy-44),(cx+12,cy-48)],(125,53,62),3)
+        # Cheek blush and a little expressive highlight.
+        ellipse((cx-34,cy-55,cx-22,cy-47),(235,132,128))
+        ellipse((cx+22,cy-55,cx+34,cy-47),(235,132,128))
+        ellipse((cx-21,cy-100,cx-13,cy-92),(255,245,222))
+
+    # A scene prop changes by story beat and is tossed, bounced or spun in frame.
+    prop_x=326+int(95*math.sin(t*2.1+scene_index))
+    prop_y=176+int(28*math.sin(t*5.5))
+    if setting==2:
+        rounded((prop_x-28,prop_y-25,prop_x+28,prop_y+28),7,(235,166,83),(255,240,200),2)
+        line([(prop_x-15,prop_y-25),(prop_x-9,prop_y-39),(prop_x+12,prop_y-39),(prop_x+18,prop_y-25)],(255,240,200),3)
+    elif setting==1:
+        rounded((prop_x-24,prop_y-35,prop_x+24,prop_y+35),9,(38,43,58),(255,255,255),2)
+        rounded((prop_x-18,prop_y-25,prop_x+18,prop_y+22),5,(103,191,220))
+        ellipse((prop_x-4,prop_y+26,prop_x+4,prop_y+32),(255,255,255))
+    else:
+        ellipse((prop_x-27,prop_y-27,prop_x+27,prop_y+27),accent,(255,245,220),3)
+        ellipse((prop_x-8,prop_y-8,prop_x+8,prop_y+8),(36,42,65))
+        line([(prop_x-17,prop_y-17),(prop_x+17,prop_y+17)],(255,255,255),3)
+    # Motion streaks, sparkles and a comic speech bubble.
+    for j in range(3):
+        line([(prop_x-42-j*9,prop_y-12-j*8),(prop_x-30-j*9,prop_y-12-j*8)],(255,238,190),2)
+    if int(t*2.5)%3==0:
+        rounded((270,25,390,66),15,(255,250,228),(35,38,55),2)
+        d.text((330*scale,45*scale),"?!",fill=(45,39,58),anchor="mm",stroke_width=0)
+    # Foreground stage lip and subtle vignette.
+    rounded((0,311,652,340),8,(18,24,40))
+    for x in range(12,652,32):
+        ellipse((x,316,x+2,318),(103,116,145))
+    panel=panel.resize((652,330),Image.Resampling.LANCZOS)
+    frame.paste(panel,(34,300))
+    return np.asarray(frame)
 
 class VideoEditor:
     def render(self, story, outdir, index):
