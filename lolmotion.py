@@ -80,7 +80,8 @@ def generate_voiceover(text, voice, audiofile):
         asyncio.run(synthesize())
         return "edge-tts"
     except Exception as edge_error:
-        LOG.warning("Edge TTS unavailable; trying gTTS fallback: %s", edge_error)
+        edge_error_message = str(edge_error)
+        LOG.warning("Edge TTS unavailable; trying gTTS fallback: %s", edge_error_message)
 
     try:
         from gtts import gTTS
@@ -89,7 +90,7 @@ def generate_voiceover(text, voice, audiofile):
     except Exception as fallback_error:
         raise RuntimeError(
             "Both Persian TTS providers failed. "
-            f"Edge TTS: {edge_error}; gTTS: {fallback_error}"
+            f"Edge TTS: {edge_error_message}; gTTS: {fallback_error}"
         ) from fallback_error
 
 class VideoEditor:
