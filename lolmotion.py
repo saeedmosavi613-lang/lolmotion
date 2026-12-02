@@ -317,6 +317,7 @@ class VideoEditor:
             engine=layout.BASIC if layout else None
             return ImageFont.truetype(p,size,layout_engine=engine) if Path(p).exists() else ImageFont.load_default()
         clips=[]
+        (outdir / "asset_credits.json").unlink(missing_ok=True)
         footage_path, footage_credit = RealFootageProvider().acquire(story, outdir)
         footage_duration = 0.0
         if footage_path:
@@ -477,7 +478,23 @@ class PublishingManager:
     def send(self,path,story,score,env):
         token,chat=env.get("BOT_TOKEN"),env.get("CHAT_ID")
         if not token or not chat: raise RuntimeError("GitHub secrets BOT_TOKEN and CHAT_ID are required")
-        caption=(f"🎬 LOLMOTION | {story['title']}\nدسته: {story['category']}\nشناسه: {story['id']}\nکیفیت: {score}/100\n\n{story['hook']}\n\n{story.get('caption_en','A little comedy, a lot of truth.')}\n\n#LOLMOTION #طنز #Comedy #Funny")[:1024]
+        caption=(f"🎬 LOLMOTION | {story['title']}\nدسته: {story['category']}\nشناسه: {story['id']}\nکیفیت: {score}/100\n\n{story['hook']}\n\n{story.get('caption_en','A little comedy, a lot of truth.')}\n\n#LOLMOTION #طنز #Comedy #Funny")
+        credit_file = path.parent / "asset_credits.json"
+        if credit_file.exists():
+            try:
+                credits = json.loads(credit_file.read_text(encoding="utf-8"))
+                if credits:
+                    credit = credits[0]
+                    attribution = (
+                        f"\n\n🎥 Source: {credit.get('title', 'Wikimedia Commons')} "
+                        f"| {credit.get('license', '')} | {credit.get('source_url', '')}"
+                    )
+                    if credit.get("credit_required") and credit.get("artist"):
+                        attribution += f" | Author: {credit['artist']}"
+                    caption = caption[:max(0, 1024 - len(attribution))] + attribution
+            except Exception as credit_error:
+                LOG.warning("Could not format footage attribution: %s", credit_error)
+        caption = caption[:1024]
         keyboard={"inline_keyboard":[[{"text":"✅ تأیید انتشار","callback_data":"approve:"+story["id"]},{"text":"❌ رد","callback_data":"reject:"+story["id"]}]]}
         with path.open("rb") as f:
             r=requests.post(f"https://api.telegram.org/bot{token}/sendVideo",data={"chat_id":chat,"caption":caption,"reply_markup":json.dumps(keyboard,ensure_ascii=False)},files={"video":(path.name,f,"video/mp4")},timeout=180)
