@@ -71,7 +71,28 @@ class VoiceDirector:
 
 
 def generate_voiceover(text, voice, audiofile):
-    """Prefer a local natural Persian Piper voice; keep network TTS as secondary fallback."""
+    """Use Microsoft's neural Persian voice first; keep Piper and eSpeak as fallbacks."""
+    edge_error_message = "Edge TTS was not attempted"
+    try:
+        import edge_tts
+        mp3file = Path(audiofile).with_suffix(".edge.mp3")
+
+        async def synthesize():
+            await edge_tts.Communicate(text, voice, rate="-5%", volume="+0%", pitch="+0Hz").save(str(mp3file))
+
+        asyncio.run(synthesize())
+        subprocess.run(
+            ["ffmpeg", "-y", "-i", str(mp3file), "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", str(audiofile)],
+            check=True, capture_output=True, text=True, timeout=180,
+        )
+        mp3file.unlink(missing_ok=True)
+        if Path(audiofile).exists() and Path(audiofile).stat().st_size > 100:
+            return "edge-tts-neural"
+        raise RuntimeError("Edge TTS did not create a valid WAV file")
+    except Exception as edge_error:
+        edge_error_message = str(edge_error)
+        LOG.warning("Edge neural TTS unavailable; trying Piper: %s", edge_error_message)
+
     model = Path(os.getenv("PIPER_MODEL", "voices/fa_IR-gyro-medium.onnx"))
     try:
         from piper import PiperVoice
@@ -85,19 +106,7 @@ def generate_voiceover(text, voice, audiofile):
         else:
             LOG.warning("Piper Persian voice model not found at %s", model)
     except Exception as piper_error:
-        LOG.warning("Piper TTS unavailable; trying Edge TTS: %s", piper_error)
-
-    try:
-        import edge_tts
-
-        async def synthesize():
-            await edge_tts.Communicate(text, voice, rate="-8%").save(str(audiofile))
-
-        asyncio.run(synthesize())
-        return "edge-tts"
-    except Exception as edge_error:
-        edge_error_message = str(edge_error)
-        LOG.warning("Edge TTS unavailable; trying local Persian eSpeak-NG: %s", edge_error_message)
+        LOG.warning("Piper TTS unavailable; trying eSpeak-NG: %s", piper_error)
 
     try:
         subprocess.run(
@@ -110,7 +119,7 @@ def generate_voiceover(text, voice, audiofile):
     except Exception as fallback_error:
         raise RuntimeError(
             "All Persian TTS providers failed. "
-            f"Edge TTS: {edge_error_message}; eSpeak-NG: {fallback_error}"
+            f"Edge TTS: {edge_error_message}; final fallback: {fallback_error}"
         ) from fallback_error
 
 def build_narration(story):
@@ -194,22 +203,29 @@ class VideoEditor:
         source_audio=AudioFileClip(str(audiofile)); duration=max(60.0,float(source_audio.duration)); source_audio.close()
         padded_audiofile=pad_audio_to_duration(audiofile,duration)
         audio=AudioFileClip(str(padded_audiofile)); W,H=720,1280
-        def font(size,bold=False):
-            p="/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf" if bold else "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf"
-            if not Path(p).exists(): p="/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-            return ImageFont.truetype(p,size) if Path(p).exists() else ImageFont.load_default()
+        def font(size,bold=False,english=False):
+            if english:
+                p="/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+            else:
+                p="/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf" if bold else "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf"
+                if not Path(p).exists():
+                    p="/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+            # Arabic is manually reshaped + bidi-reordered above, so BASIC prevents Pillow/RAQM from applying RTL a second time.
+            layout=getattr(ImageFont,"Layout",None)
+            engine=layout.BASIC if layout else None
+            return ImageFont.truetype(p,size,layout_engine=engine) if Path(p).exists() else ImageFont.load_default()
         clips=[]
         for n,scene in enumerate(story["scenes"]):
             im=Image.new("RGB",(W,H),(18,20,45)); d=ImageDraw.Draw(im)
             for y in range(H):
                 p=y/H; d.line((0,y,W,y),fill=(int(18+15*p),int(18+8*p),int(45+30*p)))
-            d.text((W//2,100),"LOLMOTION",font=font(34,True),fill=(255,207,86),anchor="mm")
+            d.text((W//2,100),"LOLMOTION",font=font(34,True,english=True),fill=(255,207,86),anchor="mm")
             d.rounded_rectangle((45,160,W-45,170),radius=5,fill=(70,70,100))
             d.rounded_rectangle((45,160,45+int((W-90)*(n+1)/len(story["scenes"])),170),radius=5,fill=(255,207,86))
             draw_wrapped_text(d,story["title"],W//2,225,font(30,True),(255,225,160),590,shape,line_gap=6,max_lines=2)
             d.rounded_rectangle((40,380,W-40,900),radius=30,fill=(35,40,78),outline=(255,207,86),width=3)
             # Separate fixed-height caption zones prevent Persian and English from colliding.
-            fa_font=font(34,True); en_font=font(22)
+            fa_font=font(34,True); en_font=font(22,english=True)
             fa_lines=wrap_text(scene["fa"],560,lambda value:(lambda b:b[2]-b[0])(d.textbbox((0,0),shape(value),font=fa_font)))
             if len(fa_lines)>4:
                 fa_font=font(30,True)
@@ -219,11 +235,11 @@ class VideoEditor:
             draw_wrapped_text(d,scene["fa"],W//2,fa_top,fa_font,"white",560,shape,line_gap=8,max_lines=4)
             en_lines=wrap_text(scene["en"],560,lambda value:(lambda b:b[2]-b[0])(d.textbbox((0,0),value,font=en_font)))
             if len(en_lines)>4:
-                en_font=font(20)
+                en_font=font(20,english=True)
             en_height=sum((lambda b:b[3]-b[1])(d.textbbox((0,0),line,font=en_font))+6 for line in en_lines[:4])
             en_top=675+max(0,(190-en_height)//2)
             draw_wrapped_text(d,scene["en"],W//2,en_top,en_font,(195,205,230),560,line_gap=6,max_lines=4)
-            d.text((W//2,1120),"FOLLOW FOR YOUR DAILY LAUGH",font=font(22,True),fill=(255,207,86),anchor="mm")
+            d.text((W//2,1120),"FOLLOW FOR YOUR DAILY LAUGH",font=font(22,True,english=True),fill=(255,207,86),anchor="mm")
             clips.append(ImageClip(np.asarray(im)).set_duration(duration/len(story["scenes"])))
         video=concatenate_videoclips(clips,method="compose").set_audio(audio.set_duration(duration)).set_duration(duration)
         video.write_videofile(str(vid),fps=24,codec="libx264",audio_codec="aac",preset="ultrafast",threads=2,logger=None)
