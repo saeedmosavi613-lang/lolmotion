@@ -168,10 +168,10 @@ class GeminiResilienceTests(unittest.TestCase):
 
         payload = {"candidates": [{"content": {"parts": [{"text": '{"title":"test"}'}]}}]}
         success = SimpleNamespace(raise_for_status=lambda: None, json=lambda: payload)
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key", "GEMINI_MODEL": "gemini-3.8-flash"}), \\
-             patch("lolmotion.requests.post", side_effect=[failed_response(), failed_response(), success]) as post, \\
-             patch("lolmotion.time.sleep"):
-            result = gemini("make a story")
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key", "GEMINI_MODEL": "gemini-3.8-flash"}):
+            with patch("lolmotion.requests.post", side_effect=[failed_response(), failed_response(), success]) as post:
+                with patch("lolmotion.time.sleep"):
+                    result = gemini("make a story")
         self.assertEqual(result, {"title": "test"})
         self.assertEqual(post.call_count, 3)
         self.assertIn("models/gemini-3.8-flash:generateContent", post.call_args_list[0].args[0])
