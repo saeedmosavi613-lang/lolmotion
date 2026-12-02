@@ -71,7 +71,22 @@ class VoiceDirector:
 
 
 def generate_voiceover(text, voice, audiofile):
-    """Generate Persian narration with Edge TTS and a local eSpeak-NG fallback."""
+    """Prefer a local natural Persian Piper voice; keep network TTS as secondary fallback."""
+    model = Path(os.getenv("PIPER_MODEL", "voices/fa_IR-gyro-medium.onnx"))
+    try:
+        from piper import PiperVoice
+        if model.exists():
+            piper_voice = PiperVoice.load(str(model))
+            import wave
+            with wave.open(str(audiofile), "wb") as wav_file:
+                piper_voice.synthesize_wav(text, wav_file)
+            if Path(audiofile).exists() and Path(audiofile).stat().st_size > 100:
+                return "piper-fa-IR-gyro"
+        else:
+            LOG.warning("Piper Persian voice model not found at %s", model)
+    except Exception as piper_error:
+        LOG.warning("Piper TTS unavailable; trying Edge TTS: %s", piper_error)
+
     try:
         import edge_tts
 
@@ -94,7 +109,7 @@ def generate_voiceover(text, voice, audiofile):
         return "espeak-ng"
     except Exception as fallback_error:
         raise RuntimeError(
-            "Both Persian TTS providers failed. "
+            "All Persian TTS providers failed. "
             f"Edge TTS: {edge_error_message}; eSpeak-NG: {fallback_error}"
         ) from fallback_error
 
@@ -191,14 +206,23 @@ class VideoEditor:
             d.text((W//2,100),"LOLMOTION",font=font(34,True),fill=(255,207,86),anchor="mm")
             d.rounded_rectangle((45,160,W-45,170),radius=5,fill=(70,70,100))
             d.rounded_rectangle((45,160,45+int((W-90)*(n+1)/len(story["scenes"])),170),radius=5,fill=(255,207,86))
-            draw_wrapped_text(d,story["title"],W//2,245,font(34,True),(255,225,160),600,shape,line_gap=8,max_lines=3)
-            d.rounded_rectangle((45,390,W-45,870),radius=30,fill=(35,40,78),outline=(255,207,86),width=3)
-            fa_font=font(38,True); en_font=font(25)
-            fa_lines=wrap_text(scene["fa"],570,lambda value:d.textbbox((0,0),shape(value),font=fa_font)[2])
-            fa_height=sum(d.textbbox((0,0),shape(line),font=fa_font)[3]-d.textbbox((0,0),shape(line),font=fa_font)[1]+8 for line in fa_lines)
-            fa_top=470-max(0,fa_height)//2
-            draw_wrapped_text(d,scene["fa"],W//2,fa_top,fa_font,"white",570,shape,line_gap=8)
-            draw_wrapped_text(d,scene["en"],W//2,700,en_font,(195,205,230),570,line_gap=8)
+            draw_wrapped_text(d,story["title"],W//2,225,font(30,True),(255,225,160),590,shape,line_gap=6,max_lines=2)
+            d.rounded_rectangle((40,380,W-40,900),radius=30,fill=(35,40,78),outline=(255,207,86),width=3)
+            # Separate fixed-height caption zones prevent Persian and English from colliding.
+            fa_font=font(34,True); en_font=font(22)
+            fa_lines=wrap_text(scene["fa"],560,lambda value:(lambda b:b[2]-b[0])(d.textbbox((0,0),shape(value),font=fa_font)))
+            if len(fa_lines)>4:
+                fa_font=font(30,True)
+            fa_lines=wrap_text(scene["fa"],560,lambda value:(lambda b:b[2]-b[0])(d.textbbox((0,0),shape(value),font=fa_font)))
+            fa_height=sum((lambda b:b[3]-b[1])(d.textbbox((0,0),shape(line),font=fa_font))+8 for line in fa_lines[:4])
+            fa_top=420+max(0,(205-fa_height)//2)
+            draw_wrapped_text(d,scene["fa"],W//2,fa_top,fa_font,"white",560,shape,line_gap=8,max_lines=4)
+            en_lines=wrap_text(scene["en"],560,lambda value:(lambda b:b[2]-b[0])(d.textbbox((0,0),value,font=en_font)))
+            if len(en_lines)>4:
+                en_font=font(20)
+            en_height=sum((lambda b:b[3]-b[1])(d.textbbox((0,0),line,font=en_font))+6 for line in en_lines[:4])
+            en_top=675+max(0,(190-en_height)//2)
+            draw_wrapped_text(d,scene["en"],W//2,en_top,en_font,(195,205,230),560,line_gap=6,max_lines=4)
             d.text((W//2,1120),"FOLLOW FOR YOUR DAILY LAUGH",font=font(22,True),fill=(255,207,86),anchor="mm")
             clips.append(ImageClip(np.asarray(im)).set_duration(duration/len(story["scenes"])))
         video=concatenate_videoclips(clips,method="compose").set_audio(audio.set_duration(duration)).set_duration(duration)
