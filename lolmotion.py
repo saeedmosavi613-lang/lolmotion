@@ -286,11 +286,50 @@ class RealFootageProvider:
         return None, None
 
 
+def draw_animated_scene(base_frame, t, scene_index, duration):
+    """Overlay an original, frame-by-frame cartoon vignette on each story scene."""
+    import math
+    import numpy as np
+    from PIL import Image, ImageDraw
+    frame = Image.fromarray(np.asarray(base_frame).astype("uint8")).convert("RGB")
+    draw = ImageDraw.Draw(frame)
+    draw.rounded_rectangle((34, 300, 686, 630), radius=34, fill=(25, 31, 65), outline=(255, 207, 86), width=3)
+    draw.ellipse((65, 325, 655, 610), fill=(35, 46, 88))
+    for k in range(7):
+        x, y = 95 + k * 88, 360 + (k % 3) * 54
+        draw.ellipse((x, y, x + 9, y + 9), fill=(255, 207, 86))
+    phase = (float(t) / max(float(duration), 0.1)) * math.tau * 2
+    bob, sway = int(12 * math.sin(phase * 2.4 + scene_index)), int(34 * math.sin(phase + scene_index * 0.7))
+    colors = [(255, 174, 92), (103, 205, 190), (224, 139, 191), (150, 175, 255)]
+    for person, center_x in enumerate((260 + sway, 470 - sway // 2)):
+        cy, skin = 475 + bob * (1 if person == 0 else -1), (242, 190, 150)
+        shirt = colors[(scene_index + person) % len(colors)]
+        step = int(22 * math.sin(phase * 2.0 + person * math.pi))
+        draw.line((center_x - 12, cy + 75, center_x - 25 + step, cy + 132), fill=(32, 35, 53), width=17)
+        draw.line((center_x + 12, cy + 75, center_x + 25 - step, cy + 132), fill=(32, 35, 53), width=17)
+        draw.ellipse((center_x - 48 + step, cy + 122, center_x - 8 + step, cy + 143), fill=(245, 207, 125))
+        draw.ellipse((center_x + 8 - step, cy + 122, center_x + 48 - step, cy + 143), fill=(245, 207, 125))
+        draw.rounded_rectangle((center_x - 43, cy + 5, center_x + 43, cy + 91), radius=24, fill=shirt, outline=(245, 238, 220), width=3)
+        arm = int(38 * math.sin(phase * 1.7 + person * 2))
+        draw.line((center_x - 35, cy + 25, center_x - 72, cy + 52 + arm), fill=skin, width=17)
+        draw.line((center_x + 35, cy + 25, center_x + 72, cy + 48 - arm), fill=skin, width=17)
+        draw.ellipse((center_x - 38, cy - 75, center_x + 38, cy + 2), fill=skin, outline=(255, 230, 205), width=3)
+        draw.ellipse((center_x - 17, cy - 45, center_x - 8, cy - 35), fill=(35, 35, 48))
+        draw.ellipse((center_x + 8, cy - 45, center_x + 17, cy - 35), fill=(35, 35, 48))
+        mouth = int(5 + 4 * (1 + math.sin(phase * 2 + person)) / 2)
+        draw.arc((center_x - 14, cy - 30, center_x + 14, cy - 30 + mouth * 3), 0, 180, fill=(120, 48, 55), width=3)
+    prop_x, prop_y = int(360 + 170 * math.sin(phase * 1.3)), int(470 + 42 * math.cos(phase * 2.1))
+    prop_colors = [(255, 207, 86), (255, 120, 110), (140, 210, 255), (195, 160, 255)]
+    draw.ellipse((prop_x - 23, prop_y - 23, prop_x + 23, prop_y + 23), fill=prop_colors[scene_index % 4], outline="white", width=3)
+    draw.ellipse((prop_x - 7, prop_y - 7, prop_x + 7, prop_y + 7), fill=(35, 40, 70))
+    return np.asarray(frame)
+
+
 class VideoEditor:
     def render(self, story, outdir, index):
         import numpy as np
         from PIL import Image,ImageDraw,ImageFont
-        from moviepy.editor import ImageClip,AudioFileClip,VideoFileClip,concatenate_videoclips
+        from moviepy.editor import ImageClip,VideoClip,AudioFileClip,VideoFileClip,concatenate_videoclips
         try:
             import arabic_reshaper
             from bidi.algorithm import get_display
@@ -347,7 +386,7 @@ class VideoEditor:
             d.rounded_rectangle((45,160,W-45,170),radius=5,fill=(70,70,100))
             d.rounded_rectangle((45,160,45+int((W-90)*(n+1)/len(story["scenes"])),170),radius=5,fill=(255,207,86))
             draw_wrapped_text(d,story["title"],W//2,225,font(30,True),(255,225,160),590,shape,line_gap=6,max_lines=2)
-            d.rounded_rectangle((40,380,W-40,900),radius=30,fill=(35,40,78),outline=(255,207,86),width=3)
+            d.rounded_rectangle((40,650,W-40,1080),radius=30,fill=(35,40,78),outline=(255,207,86),width=3)
             # Separate fixed-height caption zones prevent Persian and English from colliding.
             fa_font=font(34,True); en_font=font(22,english=True)
             fa_lines=wrap_text(scene["fa"],560,lambda value:(lambda b:b[2]-b[0])(d.textbbox((0,0),shape(value),font=fa_font)))
@@ -355,22 +394,21 @@ class VideoEditor:
                 fa_font=font(30,True)
             fa_lines=wrap_text(scene["fa"],560,lambda value:(lambda b:b[2]-b[0])(d.textbbox((0,0),shape(value),font=fa_font)))
             fa_height=sum((lambda b:b[3]-b[1])(d.textbbox((0,0),shape(line),font=fa_font))+8 for line in fa_lines[:4])
-            fa_top=420+max(0,(205-fa_height)//2)
+            fa_top=690+max(0,(175-fa_height)//2)
             draw_wrapped_text(d,scene["fa"],W//2,fa_top,fa_font,"white",560,shape,line_gap=8,max_lines=4)
             en_lines=wrap_text(scene["en"],560,lambda value:(lambda b:b[2]-b[0])(d.textbbox((0,0),value,font=en_font)))
             if len(en_lines)>4:
                 en_font=font(20,english=True)
             en_height=sum((lambda b:b[3]-b[1])(d.textbbox((0,0),line,font=en_font))+6 for line in en_lines[:4])
-            en_top=675+max(0,(190-en_height)//2)
+            en_top=895+max(0,(155-en_height)//2)
             draw_wrapped_text(d,scene["en"],W//2,en_top,en_font,(195,205,230),560,line_gap=6,max_lines=4)
-            d.text((W//2,1120),"FOLLOW FOR YOUR DAILY LAUGH",font=font(22,True,english=True),fill=(255,207,86),anchor="mm")
-            # Gentle Ken Burns movement keeps every illustrated scene alive instead of
-            # exporting a sequence of completely frozen cards.
-            base_clip = ImageClip(np.asarray(im)).set_duration(scene_duration)
-            animated_clip = (
-                base_clip
-                 .resize(lambda t: 1.0 + 0.12 * (t / max(scene_duration, 0.1)))
-                .crop(x_center=W / 2, y_center=H / 2, width=W, height=H)
+            d.text((W//2,1190),"FOLLOW FOR YOUR DAILY LAUGH",font=font(22,True,english=True),fill=(255,207,86),anchor="mm")
+            # Animate original characters, gestures, walking legs and a moving prop per frame.
+            base_frame = np.asarray(im)
+            animated_clip = VideoClip(
+                make_frame=lambda t, frame=base_frame, scene_index=n, span=scene_duration:
+                    draw_animated_scene(frame, t, scene_index, span),
+                duration=scene_duration,
             )
             clips.append(animated_clip)
         video=concatenate_videoclips(clips,method="compose").set_audio(audio.set_duration(duration)).set_duration(duration)
@@ -413,7 +451,7 @@ class QualityController:
                     for is_moving in moving:
                         current_still = 0 if is_moving else current_still + 1
                         longest_still = max(longest_still, current_still)
-                    if motion_ratio < 0.12 or longest_still > 8:
+                    if motion_ratio < 0.18 or longest_still > 6:
                         issues.append("حرکت تصویری کافی نیست؛ خروجی شبیه اسلاید ثابت است")
             except Exception as motion_error:
                 issues.append("بررسی حرکت تصویر ناموفق: " + str(motion_error))
