@@ -4,6 +4,8 @@ from pathlib import Path
 import requests
 
 LOG = logging.getLogger("lolmotion")
+
+ANIMATION_STYLE = """Cinematic 2D illustrated storybook/comic animation; expressive consistent characters with stable face, hairstyle and clothing across every scene; hand-inked dark clean outlines; richly detailed historical streets, shops, interiors and atmospheric environments; painterly cel shading; cinematic teal/amber or story-matched color grading; layered foreground, midground and background; dramatic readable lighting; vertical 9:16 composition. No photorealism, no plastic 3D, no childish flat vector art, no text, no logos, no watermarks. Keep the lead character visually identical in every scene."""
 TOPICS = [("زندگی روزمره","everyday_life"),("روابط و خانواده","relationships"),("کار و پول","work_money"),("ملانصرالدین و حکایت","folklore"),("ضرب‌المثل‌ها","proverbs"),("طنز اجتماعی","social_satire"),("طنز موقعیت جهانی","global_situations")]
 FALLBACKS = [
  {"category":"work_money","title":"تخفیف نجات‌بخش","hook":"رفتم خرید که پول پس‌انداز کنم؛ فروشنده گفت تخفیف ویژه داریم!","scenes":[("گفتم عالیه! چقدر تخفیف؟","I asked, how much is the discount?"),("گفت هفتاد درصد؛ فقط باید سه تا بخری!","Seventy percent, if you buy three!"),("منم سه تا خریدم که صرفه‌جویی کنم.","So I bought three to save money."),("خانه فهمیدم فقط یکی لازم داشتم.","At home, I remembered I only needed one."),("ولی از نظر حسابداری، خرید اضافه هم خودش نوعی سرمایه‌گذاریه!","In my accounting, extra shopping is an investment!")],"narration":"رفتم خرید که پول پس‌انداز کنم، چون آخر ماه بود و تصمیم گرفته بودم از این به بعد آدم حسابگری باشم. قبل از ورود به فروشگاه حتی فهرست نوشته بودم و به خودم قول داده بودم فقط چیزهای ضروری را بخرم. فروشنده با لبخند گفت تخفیف ویژه داریم. گفتم چقدر؟ گفت هفتاد درصد، فقط باید سه تا بخری. اول خواستم منطقی فکر کنم، اما کلمه تخفیف تمام منطق را خاموش کرد. سه تا خریدم و با افتخار از فروشگاه بیرون آمدم. در راه خانه هم به خودم تبریک می‌گفتم که چه معامله هوشمندانه‌ای کردم. وقتی رسیدم فهمیدم فقط یکی لازم داشتم و دو تای دیگر احتمالاً تا سال بعد در کابینت می‌مانند. همسرم پرسید پس‌اندازت کجاست؟ گفتم پولم کم نشده، فقط به شکل کالا درآمده! تازه اگر روزی به سه تا نیاز پیدا کنم، دیگر مجبور نیستم خرید کنم. از نظر حسابداری من، خرید اضافه هم نوعی سرمایه‌گذاری بلندمدت است؛ فقط هنوز بازارش را پیدا نکرده‌ام!"},
@@ -82,7 +84,9 @@ class ComedyWriter:
                    json.dumps(previous,ensure_ascii=False))
         else:
             prompt=("یک داستان طنز فارسی کاملاً تازه و جسورانه اما غیرتوهین‌آمیز برای ویدئوی ۶۰ تا ۷۵ ثانیه‌ای بساز. "+
-                    "فقط JSON شامل title,hook,category,narration,scenes باشد. scenes آرایه ۶ تا ۹ شیء با fa و en، زیرنویس انگلیسی طبیعی و کوتاه، روایت فارسی ۱۱۰ تا ۱۳۰ کلمه برای صدای حداقل ۶۰ ثانیه‌ای، پایان غافلگیرکننده. موضوع: "+topic["topic"])
+                    "فقط JSON شامل title,hook,category,narration,scenes باشد. scenes آرایه ۶ تا ۹ شیء با fa و en، زیرنویس انگلیسی طبیعی و کوتاه، روایت فارسی ۱۱۰ تا ۱۳۰ کلمه برای صدای حداقل ۶۰ ثانیه‌ای، پایان غافلگیرکننده. "+
+                    "یک کلید character_bible برای توصیف ثابت شخصیت اصلی و برای هر صحنه یک کلید image_prompt با توضیح تصویری دقیق انگلیسی اضافه کن. ویژگی‌های شخصیت در تمام صحنه‌ها ثابت بماند. "+
+                    "سبک بصری اجباری: "+ANIMATION_STYLE+" موضوع: "+topic["topic"])
         try:
             data=gemini(prompt)
             if data and len(data.get("scenes",[]))>=5 and data.get("narration"): return data
@@ -471,6 +475,64 @@ def draw_animated_scene(base_frame, t, scene_index, duration):
     frame.paste(panel,(34,300))
     return np.asarray(frame)
 
+
+
+class IllustrationGenerator:
+    """Optional Gemini image generation; gracefully falls back if image access is unavailable."""
+    MODEL = "gemini-2.0-flash-preview-image-generation"
+
+    def __init__(self):
+        self.api_key = os.getenv("GEMINI_API_KEY")
+        self.model = os.getenv("GEMINI_IMAGE_MODEL", self.MODEL)
+
+    def generate(self, story, scene, index, outdir):
+        if not self.api_key:
+            return None
+        prompt = (
+            ANIMATION_STYLE + "\\nStory: " + str(story.get("title", "")) +
+            "\\nCharacter bible: " + str(story.get("character_bible", "")) +
+            "\\nScene: " + str(scene.get("image_prompt") or scene.get("fa") or story.get("hook", "")) +
+            "\\nCreate one coherent vertical 9:16 illustrated animation keyframe. "
+            "Keep the bottom 28 percent visually calm for subtitles. No letters, captions, UI or watermark."
+        )
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.api_key}"
+        try:
+            response = requests.post(
+                url,
+                json={"contents":[{"parts":[{"text":prompt}]}],
+                      "generationConfig":{"responseModalities":["TEXT","IMAGE"]}},
+                timeout=(15, 120),
+            )
+            response.raise_for_status()
+            parts = response.json()["candidates"][0]["content"]["parts"]
+            import base64
+            for part in parts:
+                inline = part.get("inlineData") or part.get("inline_data")
+                if inline and inline.get("data"):
+                    target = Path(outdir) / f"scene-{index + 1:02d}-illustration.png"
+                    target.write_bytes(base64.b64decode(inline["data"]))
+                    return target
+            LOG.warning("Image model returned no image for scene %s", index + 1)
+        except Exception as error:
+            LOG.warning("Illustration generation unavailable for scene %s: %s", index + 1, error)
+        return None
+
+
+def cinematic_motion_frame(frame, t, duration):
+    """Apply a subtle Ken Burns camera move to a generated illustration."""
+    from PIL import Image
+    import numpy as np
+    image = Image.fromarray(frame)
+    width, height = image.size
+    progress = min(1.0, max(0.0, float(t) / max(float(duration), 0.1)))
+    zoom = 1.0 + 0.045 * progress
+    nw, nh = int(width * zoom), int(height * zoom)
+    image = image.resize((nw, nh), Image.Resampling.LANCZOS)
+    left = int((nw - width) * (0.35 + 0.3 * progress))
+    top = int((nh - height) * (0.65 - 0.3 * progress))
+    return np.asarray(image.crop((left, top, left + width, top + height)))
+
+
 class VideoEditor:
     def render(self, story, outdir, index):
         import numpy as np
@@ -524,10 +586,27 @@ class VideoEditor:
                 LOG.warning("Licensed real footage could not be decoded: %s", footage_error)
                 footage_duration = 0.0
         scene_duration = (duration - footage_duration) / len(story["scenes"])
+        illustration_generator = IllustrationGenerator()
         for n,scene in enumerate(story["scenes"]):
-            im=Image.new("RGB",(W,H),(18,20,45)); d=ImageDraw.Draw(im)
-            for y in range(H):
-                p=y/H; d.line((0,y,W,y),fill=(int(18+15*p),int(18+8*p),int(45+30*p)))
+            illustration_path = illustration_generator.generate(story, scene, n, outdir)
+            if illustration_path:
+                try:
+                    art = Image.open(illustration_path).convert("RGB")
+                    scale = max(W / art.width, H / art.height)
+                    art = art.resize((int(art.width * scale), int(art.height * scale)), Image.Resampling.LANCZOS)
+                    left, top = (art.width - W) // 2, (art.height - H) // 2
+                    im = art.crop((left, top, left + W, top + H))
+                    from PIL import ImageEnhance
+                    im = ImageEnhance.Brightness(im).enhance(0.72)
+                except Exception as image_error:
+                    LOG.warning("Could not use generated illustration: %s", image_error)
+                    illustration_path = None
+            if not illustration_path:
+                im=Image.new("RGB",(W,H),(18,20,45))
+                d0=ImageDraw.Draw(im)
+                for y in range(H):
+                    p=y/H; d0.line((0,y,W,y),fill=(int(18+15*p),int(18+8*p),int(45+30*p)))
+            d=ImageDraw.Draw(im)
             d.text((W//2,100),"LOLMOTION",font=font(34,True,english=True),fill=(255,207,86),anchor="mm")
             d.rounded_rectangle((45,160,W-45,170),radius=5,fill=(70,70,100))
             d.rounded_rectangle((45,160,45+int((W-90)*(n+1)/len(story["scenes"])),170),radius=5,fill=(255,207,86))
@@ -549,13 +628,20 @@ class VideoEditor:
             en_top=895+max(0,(155-en_height)//2)
             draw_wrapped_text(d,scene["en"],W//2,en_top,en_font,(195,205,230),560,line_gap=6,max_lines=4)
             d.text((W//2,1190),"FOLLOW FOR YOUR DAILY LAUGH",font=font(22,True,english=True),fill=(255,207,86),anchor="mm")
-            # Animate original characters, gestures, walking legs and a moving prop per frame.
+            # Generated storybook art gets a cinematic camera move; fallback art keeps procedural motion.
             base_frame = np.asarray(im)
-            animated_clip = VideoClip(
-                make_frame=lambda t, frame=base_frame, scene_index=n, span=scene_duration:
-                    draw_animated_scene(frame, t, scene_index, span),
-                duration=scene_duration,
-            )
+            if illustration_path:
+                animated_clip = VideoClip(
+                    make_frame=lambda t, frame=base_frame, span=scene_duration:
+                        cinematic_motion_frame(frame, t, span),
+                    duration=scene_duration,
+                )
+            else:
+                animated_clip = VideoClip(
+                    make_frame=lambda t, frame=base_frame, scene_index=n, span=scene_duration:
+                        draw_animated_scene(frame, t, scene_index, span),
+                    duration=scene_duration,
+                )
             clips.append(animated_clip)
         video=concatenate_videoclips(clips,method="compose").set_audio(audio.set_duration(duration)).set_duration(duration)
         video.write_videofile(str(vid),fps=24,codec="libx264",audio_codec="aac",preset="ultrafast",threads=2,logger=None)
