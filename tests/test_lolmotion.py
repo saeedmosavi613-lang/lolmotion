@@ -64,4 +64,31 @@ class FeedbackTests(unittest.TestCase):
    with self.assertRaises(ValueError): update(Path(d)/"feedback.json","folklore","maybe")
 
 
+    def test_voiceover_falls_back_to_gtts_when_edge_tts_fails(self):
+        import sys
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from lolmotion import generate_voiceover
+
+        class BrokenEdgeCommunicate:
+            def __init__(self, *args, **kwargs): pass
+            async def save(self, path):
+                raise RuntimeError("Edge TTS 403")
+
+        class GoogleTTS:
+            def __init__(self, text, lang):
+                self.text, self.lang = text, lang
+            def save(self, path):
+                Path(path).write_bytes(b"fallback-audio")
+
+        edge = SimpleNamespace(Communicate=BrokenEdgeCommunicate)
+        google = SimpleNamespace(gTTS=GoogleTTS)
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "voice.mp3"
+            with patch.dict(sys.modules, {"edge_tts": edge, "gtts": google}):
+                provider = generate_voiceover("سلام دنیا", "fa-IR-DilaraNeural", target)
+            self.assertEqual(provider, "gtts")
+            self.assertEqual(target.read_bytes(), b"fallback-audio")
+
+
 if __name__=="__main__": unittest.main()
