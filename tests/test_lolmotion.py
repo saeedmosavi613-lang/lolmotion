@@ -179,3 +179,31 @@ class GeminiResilienceTests(unittest.TestCase):
 
 
 if __name__=="__main__": unittest.main()
+
+
+class MotionQualityTests(unittest.TestCase):
+    def test_qc_rejects_static_slideshow_even_when_technical_specs_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "static.mp4"
+            p.write_bytes(b"x")
+            probe = {
+                "streams": [
+                    {"codec_type": "video", "width": 720, "height": 1280},
+                    {"codec_type": "audio"},
+                ],
+                "format": {"duration": "65"},
+            }
+            # 20 identical 32x32 grayscale frames sampled at 2 fps.
+            static_frames = bytes(20 * 32 * 32)
+            with patch(
+                "lolmotion.subprocess.check_output",
+                side_effect=[json.dumps(probe).encode(), static_frames],
+            ) as check:
+                result = QualityController().review(
+                    p, 65,
+                    {"rights_confirmed": True,
+                     "scenes": [{"fa": "الف", "en": "a"}] * 6},
+                )
+            self.assertFalse(result["passed"])
+            self.assertTrue(any("حرکت" in issue for issue in result["issues"]))
+            self.assertEqual(check.call_count, 2)
