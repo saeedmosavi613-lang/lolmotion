@@ -246,3 +246,22 @@ class CinematicIllustrationTests(unittest.TestCase):
         self.assertIn("identical", ANIMATION_STYLE)
         self.assertIn("9:16", ANIMATION_STYLE)
         self.assertIn("storybook", ANIMATION_STYLE)
+
+
+class LockedPilotStoryTests(unittest.TestCase):
+    def test_nasreddin_experiment_is_deterministic_and_has_seven_scenes(self):
+        from lolmotion import experimental_nasreddin_story
+        story = experimental_nasreddin_story()
+        self.assertEqual(story["title"], "ملانصرالدین و الاغ هوشمند")
+        self.assertEqual(story["category"], "folklore")
+        self.assertEqual(len(story["scenes"]), 7)
+        self.assertIn("ملانصرالدین", story["narration"])
+        self.assertIn("طلبکار", story["narration"])
+        self.assertTrue(all(scene.get("image_prompt") for scene in story["scenes"]))
+        self.assertIn("AI donkey", story["character_bible"])
+
+    def test_image_generator_uses_current_supported_model_default(self):
+        from lolmotion import IllustrationGenerator
+        with patch.dict(os.environ, {"GEMINI_IMAGE_MODEL":""}, clear=True):
+            generator = IllustrationGenerator()
+        self.assertEqual(generator.model, "gemini-2.5-flash-image")
