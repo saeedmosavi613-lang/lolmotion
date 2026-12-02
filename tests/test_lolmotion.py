@@ -266,3 +266,44 @@ class LockedPilotStoryTests(unittest.TestCase):
         with patch.dict(os.environ, {"GEMINI_IMAGE_MODEL":""}, clear=True):
             generator = IllustrationGenerator()
         self.assertEqual(generator.model, "gemini-2.5-flash-image")
+
+
+class ImageQuotaHandlingTests(unittest.TestCase):
+    def _ok_response(self):
+        import base64
+        response = unittest.mock.Mock()
+        response.status_code = 200
+        response.json.return_value = {"candidates":[{"content":{"parts":[
+            {"inlineData":{"data":base64.b64encode(b"fake-png").decode("ascii")}}
+        ]}}]}
+        return response
+
+    def test_zero_image_quota_fails_with_billing_guidance_without_sleep(self):
+        from lolmotion import IllustrationGenerator
+        response = unittest.mock.Mock()
+        response.status_code = 429
+        response.json.return_value = {"error":{"details":[
+            {"@type":"type.googleapis.com/google.rpc.QuotaFailure","violations":[
+                {"quotaValue":"0","quotaMetric":"generate_content_free_tier_requests"}
+            ]}
+        ]}
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"GEMINI_API_KEY":"test"}):
+            with patch("lolmotion.requests.post", return_value=response), patch("lolmotion.time.sleep") as sleep:
+                with self.assertRaisesRegex(RuntimeError, "quota is zero"):
+                    IllustrationGenerator().generate({}, {"image_prompt":"test"}, 0, Path(tmp))
+                sleep.assert_not_called()
+
+    def test_transient_429_retries_then_saves_generated_image(self):
+        from lolmotion import IllustrationGenerator
+        limited = unittest.mock.Mock()
+        limited.status_code = 429
+        limited.json.return_value = {"error":{"details":[
+            {"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"1s"}
+        ]}}
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"GEMINI_API_KEY":"test"}):
+            with patch("lolmotion.requests.post", side_effect=[limited, self._ok_response()]) as post, patch("lolmotion.time.sleep") as sleep:
+                result = IllustrationGenerator().generate({}, {"image_prompt":"test"}, 0, Path(tmp))
+                self.assertTrue(result.exists())
+                self.assertEqual(result.read_bytes(), b"fake-png")
+                self.assertEqual(post.call_count, 2)
+                sleep.assert_called_once()
