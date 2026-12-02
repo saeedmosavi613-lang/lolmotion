@@ -86,7 +86,7 @@ def generate_voiceover(text, voice, audiofile):
 
     try:
         subprocess.run(
-            ["espeak-ng", "-v", "fa", "-s", "145", "-w", str(audiofile), text],
+            ["espeak-ng", "-v", "fa", "-s", "130", "-w", str(audiofile), text],
             check=True, capture_output=True, text=True, timeout=180,
         )
         if not Path(audiofile).exists() or Path(audiofile).stat().st_size < 100:
@@ -97,6 +97,14 @@ def generate_voiceover(text, voice, audiofile):
             "Both Persian TTS providers failed. "
             f"Edge TTS: {edge_error_message}; eSpeak-NG: {fallback_error}"
         ) from fallback_error
+
+def build_narration(story):
+    """Use the authored narration once; scene captions are not a second script."""
+    narration = str(story.get("narration") or "").strip()
+    if not narration:
+        narration = str(story.get("hook") or "").strip()
+    return (narration + " اگر از این داستان خوشت آمد، صفحه را دنبال کن تا قسمت بعدی را از دست ندهی.").strip()
+
 
 def wrap_text(text, max_width, measure):
     """Wrap text at word boundaries without losing any characters."""
@@ -152,7 +160,7 @@ class VideoEditor:
         voice,style=VoiceDirector().choose(story)
         outdir.mkdir(parents=True,exist_ok=True)
         vid=outdir/f"{story['id']}.mp4"; audiofile=outdir/f"{story['id']}.wav"
-        narration=story["narration"]+" اگر از این داستان خوشت آمد، صفحه را دنبال کن تا قسمت بعدی را از دست ندهی."
+        narration=build_narration(story)
         provider=generate_voiceover(narration,voice,audiofile)
         LOG.info("Persian narration generated with %s",provider)
         audio=AudioFileClip(str(audiofile)); duration=max(60.0,float(audio.duration)); W,H=720,1280
@@ -174,8 +182,8 @@ class VideoEditor:
             fa_lines=wrap_text(scene["fa"],570,lambda value:d.textbbox((0,0),shape(value),font=fa_font)[2])
             fa_height=sum(d.textbbox((0,0),shape(line),font=fa_font)[3]-d.textbbox((0,0),shape(line),font=fa_font)[1]+8 for line in fa_lines)
             fa_top=470-max(0,fa_height)//2
-            draw_wrapped_text(d,scene["fa"],W//2,fa_top,fa_font,"white",570,shape,line_gap=8,max_lines=5)
-            draw_wrapped_text(d,scene["en"],W//2,700,en_font,(195,205,230),570,line_gap=8,max_lines=4)
+            draw_wrapped_text(d,scene["fa"],W//2,fa_top,fa_font,"white",570,shape,line_gap=8)
+            draw_wrapped_text(d,scene["en"],W//2,700,en_font,(195,205,230),570,line_gap=8)
             d.text((W//2,1120),"FOLLOW FOR YOUR DAILY LAUGH",font=font(22,True),fill=(255,207,86),anchor="mm")
             clips.append(ImageClip(np.asarray(im)).set_duration(duration/len(story["scenes"])))
         video=concatenate_videoclips(clips,method="compose").set_audio(audio.set_duration(duration)).set_duration(duration)
