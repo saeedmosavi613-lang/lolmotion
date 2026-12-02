@@ -229,10 +229,11 @@ class MotionQualityTests(unittest.TestCase):
 
 
 class CinematicIllustrationTests(unittest.TestCase):
-    def test_image_generator_gracefully_falls_back_without_api_key(self):
+    def test_image_generator_fails_closed_without_api_key(self):
         from lolmotion import IllustrationGenerator
         with patch.dict(os.environ, {}, clear=True):
-            self.assertIsNone(IllustrationGenerator().generate({}, {}, 0, Path(".")))
+            with self.assertRaisesRegex(RuntimeError, "GEMINI_API_KEY is missing"):
+                IllustrationGenerator().generate({}, {}, 0, Path("."))
 
     def test_cinematic_motion_preserves_vertical_frame_dimensions(self):
         import numpy as np
