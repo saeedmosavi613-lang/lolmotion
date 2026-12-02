@@ -1,6 +1,9 @@
 name: LOLMOTION Daily Content Factory
 
 on:
+  push:
+    paths:
+      - '.github/trigger-content-build'
   workflow_dispatch:
     inputs:
       count:
