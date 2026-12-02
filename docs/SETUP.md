@@ -7,7 +7,7 @@ LOLMOTION uses six operational agents:
 1. **Trend & Growth Agent** (`TrendHunter` + `GrowthAnalyst`): finds trend inspiration and learns from approve/reject feedback. Trends are inspiration only, never permission to reuse a creator's clip.
 2. **Comedy Writer** (`ComedyWriter`): creates original Persian stories with English subtitles. Gemini is optional; built-in stories are used without `GEMINI_API_KEY`.
 3. **Voice Director** (`VoiceDirector`): chooses the voice and delivery style. The renderer prefers the local Persian Piper voice, then Edge TTS, then eSpeak as a last-resort fallback.
-4. **Video Editor** (`VideoEditor`): renders the vertical 9:16 video and keeps Persian and English caption zones separate.
+4. **Video Editor** (`VideoEditor` + `IllustrationGenerator`): creates cinematic 2D storybook keyframes when the configured Gemini image model is available, preserves character continuity, adds a slow camera move, and keeps Persian and English caption zones separate. If image generation is unavailable, the existing procedural animation is used.
 5. **Quality Controller** (`QualityController`): checks rights flags, subtitles, dimensions, audio stream and duration; sends failed stories back for revision.
 6. **QA & Bug-Fix Agent** (`BugFixer`): catches rendering exceptions, cleans up incomplete files belonging to the failed story, repairs malformed story/caption data, retries the pipeline up to three times, and writes `output/bugfix_report.json` for unresolved runtime incidents.
 
@@ -15,7 +15,7 @@ LOLMOTION uses six operational agents:
 
 ## GitHub Actions secrets
 
-Add repository Actions secrets `BOT_TOKEN` and `CHAT_ID`. Add `GEMINI_API_KEY` only if you want fresh Gemini scripts. Optional repository variable `GEMINI_MODEL` defaults to `gemini-2.5-flash`. Without a Gemini key, fallback stories are used. Edge TTS needs network access during the workflow.
+Add repository Actions secrets `BOT_TOKEN` and `CHAT_ID`. Add `GEMINI_API_KEY` for fresh scripts and optional image generation. Optional repository variable `GEMINI_MODEL` selects the text model; `GEMINI_IMAGE_MODEL` selects the image-capable model and defaults to `gemini-2.0-flash-preview-image-generation`. Image generation also depends on the Google API key having access to that model; when it is unavailable, the renderer safely falls back to procedural animation. Without a Gemini key, built-in stories and procedural animation are used. Edge TTS needs network access during the workflow.
 
 Run a manual test from GitHub → Actions → LOLMOTION Daily Content Factory. Start with `count=1`. The job runs tests, renders and reviews the video, then sends accepted output to Telegram.
 
@@ -27,4 +27,4 @@ Telegram decisions are stored in KV. The Worker also dispatches a GitHub feedbac
 
 ## Rights and limitations
 
-`data/licensed_assets.json` is intentionally empty. Real clips may only be added after their source and reuse permission are verified. This phase creates branded animated typography videos; it does not generate photorealistic footage or download viral clips. Trend discovery can inspire original scripts, but does not confer reuse rights.
+`data/licensed_assets.json` is intentionally empty. Real clips may only be added after their source and reuse permission are verified. The illustrated mode creates original AI storybook keyframes; it does not generate photorealistic footage or download viral clips. Trend discovery can inspire original scripts, but does not confer reuse rights.
