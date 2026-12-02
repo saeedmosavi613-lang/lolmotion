@@ -1,7 +1,7 @@
 import json, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
-from lolmotion import ComedyWriter, QualityController, VoiceDirector, GrowthAnalyst, wrap_text, build_narration
+from lolmotion import ComedyWriter, QualityController, VoiceDirector, GrowthAnalyst, wrap_text, build_narration, pad_audio_to_duration
 
 class AgentTests(unittest.TestCase):
     def test_writer_fallback_is_bilingual_original_story(self):
@@ -20,6 +20,19 @@ class AgentTests(unittest.TestCase):
     def test_wrap_text_keeps_unbroken_long_word_visible(self):
         lines = wrap_text("abcdefghijk short", 6, len)
         self.assertEqual(lines, ["abcdef", "ghijk", "short"])
+
+    def test_audio_is_padded_to_video_duration(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "voice.wav"
+            source.write_bytes(b"source-audio" * 20)
+            def fake_run(command, **kwargs):
+                Path(command[-1]).write_bytes(b"padded-audio" * 20)
+            with patch("lolmotion.subprocess.run", side_effect=fake_run) as run:
+                padded = pad_audio_to_duration(source, 60)
+            self.assertTrue(padded.exists())
+            self.assertIn("apad", run.call_args.args[0])
+            self.assertIn("60.000", run.call_args.args[0])
 
     def test_build_narration_does_not_repeat_hook_or_scene_captions(self):
         story = {
