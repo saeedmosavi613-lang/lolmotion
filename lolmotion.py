@@ -98,12 +98,52 @@ def generate_voiceover(text, voice, audiofile):
             f"Edge TTS: {edge_error_message}; eSpeak-NG: {fallback_error}"
         ) from fallback_error
 
+def wrap_text(text, max_width, measure):
+    """Wrap text at word boundaries without losing any characters."""
+    words = str(text).split()
+    if not words:
+        return []
+    lines = []
+    current = ""
+    for word in words:
+        candidate = f"{current} {word}".strip()
+        if current and measure(candidate) > max_width:
+            lines.append(current)
+            current = word
+        else:
+            current = candidate
+        while measure(current) > max_width and len(current) > 1:
+            cut = len(current)
+            while cut > 1 and measure(current[:cut]) > max_width:
+                cut -= 1
+            lines.append(current[:cut])
+            current = current[cut:]
+    if current:
+        lines.append(current)
+    return lines
+
+
+def draw_wrapped_text(draw, text, center, top, font, fill, max_width, shape=lambda value: value, line_gap=12, max_lines=None):
+    """Draw centered, measured lines; return the next free y-coordinate."""
+    measure = lambda value: draw.textbbox((0, 0), shape(value), font=font)[2]
+    lines = wrap_text(text, max_width, measure)
+    if max_lines and len(lines) > max_lines:
+        lines = lines[:max_lines]
+    y = top
+    for line in lines:
+        rendered = shape(line)
+        box = draw.textbbox((0, 0), rendered, font=font)
+        height = box[3] - box[1]
+        draw.text((center, y), rendered, font=font, fill=fill, anchor="mt")
+        y += height + line_gap
+    return y
+
+
 class VideoEditor:
     def render(self, story, outdir, index):
         import numpy as np
         from PIL import Image,ImageDraw,ImageFont
         from moviepy.editor import ImageClip,AudioFileClip,concatenate_videoclips
-        import edge_tts
         try:
             import arabic_reshaper
             from bidi.algorithm import get_display
@@ -112,7 +152,7 @@ class VideoEditor:
         voice,style=VoiceDirector().choose(story)
         outdir.mkdir(parents=True,exist_ok=True)
         vid=outdir/f"{story['id']}.mp4"; audiofile=outdir/f"{story['id']}.wav"
-        narration=story["narration"]+" "+story["hook"]+" "+" ".join(s["fa"] for s in story["scenes"])+" اگر از این داستان خوشت آمد، صفحه را دنبال کن تا قسمت بعدی را از دست ندهی."
+        narration=story["narration"]+" اگر از این داستان خوشت آمد، صفحه را دنبال کن تا قسمت بعدی را از دست ندهی."
         provider=generate_voiceover(narration,voice,audiofile)
         LOG.info("Persian narration generated with %s",provider)
         audio=AudioFileClip(str(audiofile)); duration=max(60.0,float(audio.duration)); W,H=720,1280
@@ -128,10 +168,14 @@ class VideoEditor:
             d.text((W//2,100),"LOLMOTION",font=font(34,True),fill=(255,207,86),anchor="mm")
             d.rounded_rectangle((45,160,W-45,170),radius=5,fill=(70,70,100))
             d.rounded_rectangle((45,160,45+int((W-90)*(n+1)/len(story["scenes"])),170),radius=5,fill=(255,207,86))
-            d.text((W//2,285),shape(story["title"]),font=font(36,True),fill=(255,225,160),anchor="mm")
+            draw_wrapped_text(d,story["title"],W//2,245,font(34,True),(255,225,160),600,shape,line_gap=8,max_lines=3)
             d.rounded_rectangle((45,390,W-45,870),radius=30,fill=(35,40,78),outline=(255,207,86),width=3)
-            d.text((W//2,555),shape(scene["fa"]),font=font(39,True),fill="white",anchor="mm")
-            d.text((W//2,710),scene["en"],font=font(26),fill=(195,205,230),anchor="mm")
+            fa_font=font(38,True); en_font=font(25)
+            fa_lines=wrap_text(scene["fa"],570,lambda value:d.textbbox((0,0),shape(value),font=fa_font)[2])
+            fa_height=sum(d.textbbox((0,0),shape(line),font=fa_font)[3]-d.textbbox((0,0),shape(line),font=fa_font)[1]+8 for line in fa_lines)
+            fa_top=470-max(0,fa_height)//2
+            draw_wrapped_text(d,scene["fa"],W//2,fa_top,fa_font,"white",570,shape,line_gap=8,max_lines=5)
+            draw_wrapped_text(d,scene["en"],W//2,700,en_font,(195,205,230),570,line_gap=8,max_lines=4)
             d.text((W//2,1120),"FOLLOW FOR YOUR DAILY LAUGH",font=font(22,True),fill=(255,207,86),anchor="mm")
             clips.append(ImageClip(np.asarray(im)).set_duration(duration/len(story["scenes"])))
         video=concatenate_videoclips(clips,method="compose").set_audio(audio.set_duration(duration)).set_duration(duration)
