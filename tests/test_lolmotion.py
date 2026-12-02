@@ -282,11 +282,7 @@ class ImageQuotaHandlingTests(unittest.TestCase):
         from lolmotion import IllustrationGenerator
         response = unittest.mock.Mock()
         response.status_code = 429
-        response.json.return_value = {"error":{"details":[
-            {"@type":"type.googleapis.com/google.rpc.QuotaFailure","violations":[
-                {"quotaValue":"0","quotaMetric":"generate_content_free_tier_requests"}
-            ]}
-        ]}
+        response.json.return_value = {"error": {"details": [{"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": [{"quotaValue": "0", "quotaMetric": "generate_content_free_tier_requests"}]}]}}
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"GEMINI_API_KEY":"test"}):
             with patch("lolmotion.requests.post", return_value=response), patch("lolmotion.time.sleep") as sleep:
                 with self.assertRaisesRegex(RuntimeError, "quota is zero"):
@@ -297,9 +293,7 @@ class ImageQuotaHandlingTests(unittest.TestCase):
         from lolmotion import IllustrationGenerator
         limited = unittest.mock.Mock()
         limited.status_code = 429
-        limited.json.return_value = {"error":{"details":[
-            {"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"1s"}
-        ]}}
+        limited.json.return_value = {"error": {"details": [{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "1s"}]}}
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"GEMINI_API_KEY":"test"}):
             with patch("lolmotion.requests.post", side_effect=[limited, self._ok_response()]) as post, patch("lolmotion.time.sleep") as sleep:
                 result = IllustrationGenerator().generate({}, {"image_prompt":"test"}, 0, Path(tmp))
