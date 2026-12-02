@@ -505,86 +505,60 @@ def draw_animated_scene(base_frame, t, scene_index, duration):
 
 
 class IllustrationGenerator:
-    """Optional Gemini image generation; gracefully falls back if image access is unavailable."""
-    MODEL = "gemini-2.5-flash-image"
+    """Generate original story illustrations through the project's Cloudflare Worker AI binding."""
+    MODEL = "@cf/black-forest-labs/flux-1-schnell"
 
     def __init__(self):
-        self.api_key = os.getenv("GEMINI_API_KEY")
-        self.model = (os.getenv("GEMINI_IMAGE_MODEL") or self.MODEL).strip()
+        self.worker_url = os.getenv("CLOUDFLARE_AI_WORKER_URL", "").strip().rstrip("/")
+        self.bot_token = os.getenv("BOT_TOKEN", "").strip()
+        self.model = self.MODEL
 
     def generate(self, story, scene, index, outdir, reference_image=None):
-        if not self.api_key:
-            raise RuntimeError("GEMINI_API_KEY is missing: AI illustration is mandatory in strict mode")
+        if not self.worker_url:
+            raise RuntimeError("CLOUDFLARE_AI_WORKER_URL is missing; configure the existing approval Worker URL")
+        if not self.bot_token:
+            raise RuntimeError("BOT_TOKEN is missing; the image request cannot authenticate to the existing Worker")
         import base64
         prompt = (
             ANIMATION_STYLE + "\\nStory: " + str(story.get("title", "")) +
-            "\\nCharacter bible (must remain identical): " + str(story.get("character_bible", "")) +
+            "\\nCharacter bible (repeat these exact visual traits): " + str(story.get("character_bible", "")) +
             "\\nScene direction: " + str(scene.get("image_prompt") or scene.get("fa") or story.get("hook", "")) +
-            "\\nCreate a polished, richly detailed hand-illustrated 2D storybook/comic frame, not vector clipart. "
-            "Vertical 9:16 full-bleed composition. Strong cinematic staging, expressive acting, detailed historical Persian bazaar. "
-            "If a reference image is supplied, use it ONLY to preserve exact character identity, face, costume and proportions; change pose, camera and environment to match this new scene. "
-            "No lettering, subtitles, logos, UI or watermark."
+            "\\nCreate one polished, richly detailed hand-illustrated 2D storybook/comic frame, not vector clipart. "
+            "Vertical portrait composition, cinematic staging, expressive acting, detailed Persian setting. "
+            "No lettering, subtitles, logos, UI or watermark. Preserve the described character design."
         )
-        parts=[{"text":prompt}]
-        if reference_image and Path(reference_image).exists():
-            parts.append({"inlineData":{"mimeType":"image/png","data":base64.b64encode(Path(reference_image).read_bytes()).decode("ascii")}})
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.api_key}"
-        payload = {"contents":[{"parts":parts}],
-                   "generationConfig":{"responseModalities":["TEXT","IMAGE"],"imageConfig":{"aspectRatio":"9:16"}}}
-        last_error = None
-        for attempt in range(4):
-            response = requests.post(url, json=payload, timeout=(15, 180))
-            if response.status_code == 429:
-                try:
-                    error_data = response.json().get("error", {})
-                except Exception:
-                    error_data = {"message": response.text[:1200]}
-                details = error_data.get("details", [])
-                violations = [
-                    violation
-                    for detail in details
-                    if detail.get("@type", "").endswith("QuotaFailure")
-                    for violation in detail.get("violations", [])
-                ]
-                zero_quota = any(
-                    str(item.get("quotaValue", "")) == "0"
-                    for item in violations
-                )
-                error_text = json.dumps(error_data, ensure_ascii=False)
-                if zero_quota:
-                    raise RuntimeError(
-                        f"Gemini image quota is zero for {self.model}. This cannot be fixed by code retries: "
-                        "enable pay-as-you-go billing / an eligible paid tier for the Google AI Studio project "
-                        f"used by GEMINI_API_KEY. API detail: {error_text[:1200]}"
-                    )
-                retry_delay = 8 * (2 ** attempt)
-                for detail in details:
-                    if detail.get("@type", "").endswith("RetryInfo"):
-                        value = str(detail.get("retryDelay", "")).removesuffix("s")
-                        try:
-                            retry_delay = max(retry_delay, float(value))
-                        except ValueError:
-                            pass
-                retry_delay = min(retry_delay, 60)
-                last_error = f"429 rate limit (attempt {attempt + 1}/4): {error_text[:800]}"
-                if attempt < 3:
-                    LOG.warning("%s; waiting %.1fs before retry", last_error, retry_delay)
-                    time.sleep(retry_delay)
-                    continue
-                raise RuntimeError(last_error)
-            if response.status_code == 404:
-                raise RuntimeError(f"Image model {self.model} returned 404: {response.text[:1000]}")
-            response.raise_for_status()
-            break
-        parts_out = response.json()["candidates"][0]["content"]["parts"]
-        for part in parts_out:
-            inline = part.get("inlineData") or part.get("inline_data")
-            if inline and inline.get("data"):
-                target = Path(outdir) / f"scene-{index + 1:02d}-illustration.png"
-                target.write_bytes(base64.b64decode(inline["data"]))
-                return target
-        raise RuntimeError(f"Image model returned no image for scene {index + 1}")
-
+        response = requests.post(
+            self.worker_url + "/generate-image",
+            headers={"Authorization": "Bearer " + self.bot_token, "Content-Type": "application/json"},
+            json={"prompt": prompt, "steps": 4},
+            timeout=(15, 240),
+        )
+        if response.status_code == 401:
+            raise RuntimeError("Cloudflare image Worker rejected authentication; verify its BOT_TOKEN secret")
+        if response.status_code == 404:
+            raise RuntimeError("Cloudflare image endpoint is not deployed; redeploy the Worker with the AI binding")
+        response.raise_for_status()
+        payload = response.json()
+        encoded = payload.get("image")
+        if not encoded:
+            raise RuntimeError("Cloudflare Workers AI returned no image data: " + json.dumps(payload, ensure_ascii=False)[:800])
+        try:
+            image_bytes = base64.b64decode(encoded, validate=True)
+        except Exception as error:
+            raise RuntimeError("Cloudflare Workers AI returned invalid base64 image data") from error
+        if len(image_bytes) < 1024:
+            raise RuntimeError("Cloudflare Workers AI image is unexpectedly small; refusing fallback artwork")
+        target = Path(outdir) / f"scene-{index + 1:02d}-illustration.jpg"
+        target.write_bytes(image_bytes)
+        try:
+            from PIL import Image
+            with Image.open(target) as image:
+                image.verify()
+        except Exception as error:
+            target.unlink(missing_ok=True)
+            raise RuntimeError("Cloudflare Workers AI response is not a valid image") from error
+        LOG.info("Generated scene %s using Cloudflare Workers AI model %s (%s bytes)", index + 1, self.model, len(image_bytes))
+        return target
 
 def cinematic_motion_frame(frame, t, duration):
     """Apply a subtle Ken Burns camera move to a generated illustration."""
