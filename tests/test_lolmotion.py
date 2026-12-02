@@ -46,7 +46,7 @@ class AgentTests(unittest.TestCase):
             self.assertEqual(GrowthAnalyst().load(p)["category_weights"]["folklore"],2)
 
 
-    def test_voiceover_falls_back_to_gtts_when_edge_tts_fails(self):
+    def test_voiceover_falls_back_to_espeak_when_edge_tts_fails(self):
         import sys
         from types import SimpleNamespace
         from unittest.mock import patch
@@ -57,20 +57,17 @@ class AgentTests(unittest.TestCase):
             async def save(self, path):
                 raise RuntimeError("Edge TTS 403")
 
-        class GoogleTTS:
-            def __init__(self, text, lang):
-                self.text, self.lang = text, lang
-            def save(self, path):
-                Path(path).write_bytes(b"fallback-audio")
+        def fake_run(command, **kwargs):
+            Path(command[command.index("-w") + 1]).write_bytes(b"fallback-audio" * 20)
 
         edge = SimpleNamespace(Communicate=BrokenEdgeCommunicate)
-        google = SimpleNamespace(gTTS=GoogleTTS)
         with tempfile.TemporaryDirectory() as tmp:
-            target = Path(tmp) / "voice.mp3"
-            with patch.dict(sys.modules, {"edge_tts": edge, "gtts": google}):
+            target = Path(tmp) / "voice.wav"
+            with patch.dict(sys.modules, {"edge_tts": edge}), patch("lolmotion.subprocess.run", side_effect=fake_run) as run:
                 provider = generate_voiceover("سلام دنیا", "fa-IR-DilaraNeural", target)
-            self.assertEqual(provider, "gtts")
-            self.assertEqual(target.read_bytes(), b"fallback-audio")
+            self.assertEqual(provider, "espeak-ng")
+            self.assertGreater(target.stat().st_size, 100)
+            run.assert_called_once()
 
 from scripts.update_feedback import update
 
