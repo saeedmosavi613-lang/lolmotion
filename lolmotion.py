@@ -529,15 +529,53 @@ class IllustrationGenerator:
         if reference_image and Path(reference_image).exists():
             parts.append({"inlineData":{"mimeType":"image/png","data":base64.b64encode(Path(reference_image).read_bytes()).decode("ascii")}})
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.api_key}"
-        response = requests.post(
-            url,
-            json={"contents":[{"parts":parts}],
-                  "generationConfig":{"responseModalities":["TEXT","IMAGE"],"imageConfig":{"aspectRatio":"9:16"}}},
-            timeout=(15, 180),
-        )
-        if response.status_code == 404:
-            raise RuntimeError(f"Image model {self.model} returned 404; verify GEMINI_IMAGE_MODEL availability")
-        response.raise_for_status()
+        payload = {"contents":[{"parts":parts}],
+                   "generationConfig":{"responseModalities":["TEXT","IMAGE"],"imageConfig":{"aspectRatio":"9:16"}}}
+        last_error = None
+        for attempt in range(4):
+            response = requests.post(url, json=payload, timeout=(15, 180))
+            if response.status_code == 429:
+                try:
+                    error_data = response.json().get("error", {})
+                except Exception:
+                    error_data = {"message": response.text[:1200]}
+                details = error_data.get("details", [])
+                violations = [
+                    violation
+                    for detail in details
+                    if detail.get("@type", "").endswith("QuotaFailure")
+                    for violation in detail.get("violations", [])
+                ]
+                zero_quota = any(
+                    str(item.get("quotaValue", "")) == "0"
+                    for item in violations
+                )
+                error_text = json.dumps(error_data, ensure_ascii=False)
+                if zero_quota:
+                    raise RuntimeError(
+                        f"Gemini image quota is zero for {self.model}. This cannot be fixed by code retries: "
+                        "enable pay-as-you-go billing / an eligible paid tier for the Google AI Studio project "
+                        f"used by GEMINI_API_KEY. API detail: {error_text[:1200]}"
+                    )
+                retry_delay = 8 * (2 ** attempt)
+                for detail in details:
+                    if detail.get("@type", "").endswith("RetryInfo"):
+                        value = str(detail.get("retryDelay", "")).removesuffix("s")
+                        try:
+                            retry_delay = max(retry_delay, float(value))
+                        except ValueError:
+                            pass
+                retry_delay = min(retry_delay, 60)
+                last_error = f"429 rate limit (attempt {attempt + 1}/4): {error_text[:800]}"
+                if attempt < 3:
+                    LOG.warning("%s; waiting %.1fs before retry", last_error, retry_delay)
+                    time.sleep(retry_delay)
+                    continue
+                raise RuntimeError(last_error)
+            if response.status_code == 404:
+                raise RuntimeError(f"Image model {self.model} returned 404: {response.text[:1000]}")
+            response.raise_for_status()
+            break
         parts_out = response.json()["candidates"][0]["content"]["parts"]
         for part in parts_out:
             inline = part.get("inlineData") or part.get("inline_data")
