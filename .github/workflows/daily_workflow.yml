@@ -28,10 +28,11 @@ jobs:
       BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
       CHAT_ID: ${{ secrets.CHAT_ID }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      CLOUDFLARE_AI_WORKER_URL: ${{ vars.CLOUDFLARE_AI_WORKER_URL }}
       GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.8-flash' }}
       GEMINI_IMAGE_MODEL: ${{ vars.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image' }}
       LOLMOTION_EXPERIMENT: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[nasreddin-pilot]') && 'nasreddin_ai_donkey' || '' }}
-      REQUIRE_AI_ILLUSTRATIONS: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[nasreddin-pilot]') && '1' || '0' }}
+      REQUIRE_AI_ILLUSTRATIONS: '1'
       GEMINI_FALLBACK_MODELS: gemini-3.5-flash-lite,gemini-3.6-flash
       DAILY_VIDEO_TARGET: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[nasreddin-pilot]') && '1' || github.event.inputs.count || '2' }}
       PYTHONUNBUFFERED: "1"
