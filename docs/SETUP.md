@@ -28,3 +28,14 @@ Telegram decisions are stored in KV. The Worker also dispatches a GitHub feedbac
 ## Rights and limitations
 
 `data/licensed_assets.json` is intentionally empty. Real clips may only be added after their source and reuse permission are verified. The illustrated mode creates original AI storybook keyframes; it does not generate photorealistic footage or download viral clips. Trend discovery can inspire original scripts, but does not confer reuse rights.
+
+
+## Automated Cloudflare Worker deployment
+
+A guarded manual deployment workflow is available at `.github/workflows/deploy-cloudflare-worker.yml`. Before running it, configure these repository settings under GitHub → Settings → Secrets and variables → Actions:
+
+- Secret `CLOUDFLARE_API_TOKEN`: a Cloudflare API token with permission to edit Workers Scripts and read Workers AI; grant only the account scope needed for this Worker.
+- Variable `CLOUDFLARE_ACCOUNT_ID`: the 32-character Cloudflare account ID.
+- Variable `CLOUDFLARE_KV_NAMESPACE_ID`: the 32-character ID of the existing KV namespace bound as `APPROVALS`.
+
+Then run GitHub → Actions → Deploy LOLMOTION Cloudflare Worker → Run workflow. The workflow substitutes the KV ID only in its temporary runner copy; it does not commit the ID into the repository. After a successful deployment, verify `https://<worker-host>/health`, then set the repository variable `CLOUDFLARE_AI_WORKER_URL` to the Worker base URL and test image generation. This workflow does not itself configure Telegram secrets, set the Telegram webhook, or enable TikTok publishing. A workflow file being present is not evidence that deployment has occurred.
