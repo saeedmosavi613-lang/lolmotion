@@ -73,6 +73,7 @@ class VoiceDirector:
 def generate_voiceover(text, voice, audiofile):
     """Generate Persian narration, falling back to Google TTS if Edge TTS is unavailable."""
     try:
+        import edge_tts
 
         async def synthesize():
             await edge_tts.Communicate(text, voice, rate="-8%").save(str(audiofile))
