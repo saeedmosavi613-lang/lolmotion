@@ -30,8 +30,8 @@ jobs:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.8-flash' }}
       GEMINI_IMAGE_MODEL: ${{ vars.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image' }}
-      LOLMOTION_EXPERIMENT: nasreddin_ai_donkey
-      REQUIRE_AI_ILLUSTRATIONS: "1"
+      LOLMOTION_EXPERIMENT: ${{ github.event_name == 'push' && 'nasreddin_ai_donkey' || '' }}
+      REQUIRE_AI_ILLUSTRATIONS: ${{ github.event_name == 'push' && '1' || '0' }}
       GEMINI_FALLBACK_MODELS: gemini-3.5-flash-lite,gemini-3.6-flash
       DAILY_VIDEO_TARGET: ${{ github.event.inputs.count || '2' }}
       PYTHONUNBUFFERED: "1"
