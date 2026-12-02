@@ -817,7 +817,7 @@ class PublishingManager:
             except Exception as credit_error:
                 LOG.warning("Could not format footage attribution: %s", credit_error)
         caption = caption[:1024]
-        keyboard={"inline_keyboard":[[{"text":"✅ تأیید انتشار","callback_data":"approve:"+story["id"]},{"text":"❌ رد","callback_data":"reject:"+story["id"]}]]}
+        keyboard={"inline_keyboard":[[{"text":"✅ تأیید و دریافت","callback_data":"approve:"+story["id"]},{"text":"❌ رد و اصلاح","callback_data":"reject:"+story["id"]}]]}
         with path.open("rb") as f:
             r=requests.post(f"https://api.telegram.org/bot{token}/sendVideo",data={"chat_id":chat,"caption":caption,"reply_markup":json.dumps(keyboard,ensure_ascii=False)},files={"video":(path.name,f,"video/mp4")},timeout=180)
         r.raise_for_status(); result=r.json()
