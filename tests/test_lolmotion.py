@@ -1,7 +1,7 @@
 import json, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
-from lolmotion import ComedyWriter, QualityController, VoiceDirector, GrowthAnalyst, BugFixer, wrap_text, build_narration, pad_audio_to_duration
+from lolmotion import ComedyWriter, QualityController, VoiceDirector, GrowthAnalyst, BugFixer, FALLBACKS, wrap_text, build_narration, pad_audio_to_duration
 
 class AgentTests(unittest.TestCase):
     def test_bugfixer_repairs_empty_and_whitespace_captions(self):
@@ -24,6 +24,10 @@ class AgentTests(unittest.TestCase):
             report = json.loads((Path(tmp) / "bugfix_report.json").read_text(encoding="utf-8"))
             self.assertEqual(report[0]["story_id"], "test-story")
             self.assertIn("render failed", report[0]["error"])
+
+    def test_fallback_narrations_are_long_enough_for_one_minute_video(self):
+        for story in FALLBACKS:
+            self.assertGreaterEqual(len(story["narration"].split()), 110)
 
     def test_writer_fallback_is_bilingual_original_story(self):
         story=ComedyWriter().write({"topic":"کار و پول","category":"work_money"})
