@@ -26,6 +26,7 @@ jobs:
       CHAT_ID: ${{ secrets.CHAT_ID }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.8-flash' }}
+      GEMINI_FALLBACK_MODELS: gemini-3.5-flash-lite,gemini-3.6-flash
       DAILY_VIDEO_TARGET: ${{ github.event.inputs.count || '2' }}
       PYTHONUNBUFFERED: "1"
     steps:
