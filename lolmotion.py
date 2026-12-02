@@ -71,7 +71,7 @@ class VoiceDirector:
 
 
 def generate_voiceover(text, voice, audiofile):
-    """Generate Persian narration, falling back to Google TTS if Edge TTS is unavailable."""
+    """Generate Persian narration with Edge TTS and a local eSpeak-NG fallback."""
     try:
         import edge_tts
 
@@ -82,16 +82,20 @@ def generate_voiceover(text, voice, audiofile):
         return "edge-tts"
     except Exception as edge_error:
         edge_error_message = str(edge_error)
-        LOG.warning("Edge TTS unavailable; trying gTTS fallback: %s", edge_error_message)
+        LOG.warning("Edge TTS unavailable; trying local Persian eSpeak-NG: %s", edge_error_message)
 
     try:
-        from gtts import gTTS
-        gTTS(text=text, lang="fa").save(str(audiofile))
-        return "gtts"
+        subprocess.run(
+            ["espeak-ng", "-v", "fa", "-s", "145", "-w", str(audiofile), text],
+            check=True, capture_output=True, text=True, timeout=180,
+        )
+        if not Path(audiofile).exists() or Path(audiofile).stat().st_size < 100:
+            raise RuntimeError("eSpeak-NG did not create a valid audio file")
+        return "espeak-ng"
     except Exception as fallback_error:
         raise RuntimeError(
             "Both Persian TTS providers failed. "
-            f"Edge TTS: {edge_error_message}; gTTS: {fallback_error}"
+            f"Edge TTS: {edge_error_message}; eSpeak-NG: {fallback_error}"
         ) from fallback_error
 
 class VideoEditor:
@@ -107,7 +111,7 @@ class VideoEditor:
         except Exception: shape=lambda s:s
         voice,style=VoiceDirector().choose(story)
         outdir.mkdir(parents=True,exist_ok=True)
-        vid=outdir/f"{story['id']}.mp4"; audiofile=outdir/f"{story['id']}.mp3"
+        vid=outdir/f"{story['id']}.mp4"; audiofile=outdir/f"{story['id']}.wav"
         narration=story["narration"]+" "+story["hook"]+" "+" ".join(s["fa"] for s in story["scenes"])+" اگر از این داستان خوشت آمد، صفحه را دنبال کن تا قسمت بعدی را از دست ندهی."
         provider=generate_voiceover(narration,voice,audiofile)
         LOG.info("Persian narration generated with %s",provider)
