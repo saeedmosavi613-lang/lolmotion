@@ -63,4 +63,5 @@ class FeedbackTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as d:
    with self.assertRaises(ValueError): update(Path(d)/"feedback.json","folklore","maybe")
 
+
 if __name__=="__main__": unittest.main()
