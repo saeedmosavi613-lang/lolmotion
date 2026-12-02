@@ -1,9 +1,30 @@
 import json, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
-from lolmotion import ComedyWriter, QualityController, VoiceDirector, GrowthAnalyst, wrap_text, build_narration, pad_audio_to_duration
+from lolmotion import ComedyWriter, QualityController, VoiceDirector, GrowthAnalyst, BugFixer, wrap_text, build_narration, pad_audio_to_duration
 
 class AgentTests(unittest.TestCase):
+    def test_bugfixer_repairs_empty_and_whitespace_captions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fixer = BugFixer(tmp)
+            story = {"title": "  عنوان   طنز ", "narration": " روایت   فارسی ", "scenes": [
+                {"fa": "  متن فارسی  ", "en": " English  "}, {"fa": "", "en": "missing"}
+            ]}
+            fixed = fixer.repair_story(story, ["caption issue"])
+            self.assertEqual(fixed["title"], "عنوان طنز")
+            self.assertEqual(fixed["narration"], "روایت فارسی")
+            self.assertEqual(fixed["scenes"], [{"fa": "متن فارسی", "en": "English"}])
+            self.assertEqual(fixed["bugfix_notes"], ["caption issue"])
+
+    def test_bugfixer_records_render_incident(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fixer = BugFixer(tmp)
+            fixed = fixer.recover_render_error({"id": "test-story", "title": "x", "scenes": []}, RuntimeError("render failed"), 0)
+            fixer.save_report()
+            report = json.loads((Path(tmp) / "bugfix_report.json").read_text(encoding="utf-8"))
+            self.assertEqual(report[0]["story_id"], "test-story")
+            self.assertIn("render failed", report[0]["error"])
+
     def test_writer_fallback_is_bilingual_original_story(self):
         story=ComedyWriter().write({"topic":"کار و پول","category":"work_money"})
         self.assertTrue(story["narration"])
