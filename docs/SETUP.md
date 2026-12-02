@@ -2,13 +2,16 @@
 
 ## Pipeline
 
-1. Trend Hunter reads public Google Trends headlines for inspiration and mixes them with editorial comedy categories. It never treats a trend as permission to reuse a creator's clip.
-2. Comedy Writer creates original Persian scripts. Optional Gemini generation is enabled with `GEMINI_API_KEY`; otherwise the original built-in stories are used.
-3. Voice Director chooses a Persian neural voice to suit the story.
-4. Video Editor renders a vertical 9:16 MP4 with Persian narration and English subtitles.
-5. Quality Controller checks rights flags, subtitle completeness, actual dimensions, audio stream and duration. Failed scripts are sent back for revision, up to two retries.
-6. Publishing Manager sends accepted videos to Telegram with approve/reject buttons.
-7. Growth Analyst ranks categories using feedback weights updated by Telegram decisions.
+LOLMOTION uses six operational agents:
+
+1. **Trend & Growth Agent** (`TrendHunter` + `GrowthAnalyst`): finds trend inspiration and learns from approve/reject feedback. Trends are inspiration only, never permission to reuse a creator's clip.
+2. **Comedy Writer** (`ComedyWriter`): creates original Persian stories with English subtitles. Gemini is optional; built-in stories are used without `GEMINI_API_KEY`.
+3. **Voice Director** (`VoiceDirector`): chooses the voice and delivery style. The renderer prefers the local Persian Piper voice, then Edge TTS, then eSpeak as a last-resort fallback.
+4. **Video Editor** (`VideoEditor`): renders the vertical 9:16 video and keeps Persian and English caption zones separate.
+5. **Quality Controller** (`QualityController`): checks rights flags, subtitles, dimensions, audio stream and duration; sends failed stories back for revision.
+6. **QA & Bug-Fix Agent** (`BugFixer`): catches rendering exceptions, cleans up incomplete files belonging to the failed story, repairs malformed story/caption data, retries the pipeline up to three times, and writes `output/bugfix_report.json` for unresolved runtime incidents.
+
+**Telegram Publishing Manager** is the delivery service, not a seventh creative agent: it sends accepted videos to Telegram for your approval.
 
 ## GitHub Actions secrets
 
