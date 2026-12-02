@@ -232,7 +232,7 @@ class CinematicIllustrationTests(unittest.TestCase):
     def test_image_generator_fails_closed_without_api_key(self):
         from lolmotion import IllustrationGenerator
         with patch.dict(os.environ, {}, clear=True):
-            with self.assertRaisesRegex(RuntimeError, "GEMINI_API_KEY is missing"):
+            with self.assertRaisesRegex(RuntimeError, "CLOUDFLARE_AI_WORKER_URL is missing"):
                 IllustrationGenerator().generate({}, {}, 0, Path("."))
 
     def test_cinematic_motion_preserves_vertical_frame_dimensions(self):
@@ -265,39 +265,49 @@ class LockedPilotStoryTests(unittest.TestCase):
         from lolmotion import IllustrationGenerator
         with patch.dict(os.environ, {"GEMINI_IMAGE_MODEL":""}, clear=True):
             generator = IllustrationGenerator()
-        self.assertEqual(generator.model, "gemini-2.5-flash-image")
+        self.assertEqual(generator.model, "@cf/black-forest-labs/flux-1-schnell")
 
 
-class ImageQuotaHandlingTests(unittest.TestCase):
-    def _ok_response(self):
-        import base64
+class CloudflareIllustrationTests(unittest.TestCase):
+    def test_missing_worker_url_fails_closed_without_fallback(self):
+        from lolmotion import IllustrationGenerator
+        with patch.dict(os.environ, {"BOT_TOKEN":"test-token"}, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "CLOUDFLARE_AI_WORKER_URL is missing"):
+                IllustrationGenerator().generate({}, {"image_prompt":"test"}, 0, Path("."))
+
+    def test_cloudflare_image_response_is_saved_and_verified(self):
+        import base64, io
+        from PIL import Image
+        from lolmotion import IllustrationGenerator
+        buffer = io.BytesIO()
+        Image.new("RGB", (64, 64), (120, 80, 40)).save(buffer, format="JPEG")
+        encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
         response = unittest.mock.Mock()
         response.status_code = 200
-        response.json.return_value = {"candidates":[{"content":{"parts":[
-            {"inlineData":{"data":base64.b64encode(b"fake-png").decode("ascii")}}
-        ]}}]}
-        return response
+        response.json.return_value = {"image": encoded, "model":"@cf/black-forest-labs/flux-1-schnell"}
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
+            "CLOUDFLARE_AI_WORKER_URL":"https://worker.example", "BOT_TOKEN":"test-token"
+        }):
+            with patch("lolmotion.requests.post", return_value=response) as post:
+                target = IllustrationGenerator().generate(
+                    {"title":"ملانصرالدین و الاغ هوشمند","character_bible":"Nasreddin and donkey"},
+                    {"image_prompt":"Persian bazaar scene"}, 0, Path(tmp)
+                )
+        self.assertTrue(target.exists())
+        self.assertEqual(target.suffix, ".jpg")
+        with Image.open(target) as image:
+            self.assertEqual(image.size, (64, 64))
+        self.assertEqual(post.call_args.args[0], "https://worker.example/generate-image")
+        self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer test-token")
+        self.assertEqual(post.call_args.kwargs["json"]["steps"], 4)
 
-    def test_zero_image_quota_fails_with_billing_guidance_without_sleep(self):
+    def test_cloudflare_auth_failure_is_reported_without_fallback(self):
         from lolmotion import IllustrationGenerator
         response = unittest.mock.Mock()
-        response.status_code = 429
-        response.json.return_value = {"error": {"details": [{"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": [{"quotaValue": "0", "quotaMetric": "generate_content_free_tier_requests"}]}]}}
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"GEMINI_API_KEY":"test"}):
-            with patch("lolmotion.requests.post", return_value=response), patch("lolmotion.time.sleep") as sleep:
-                with self.assertRaisesRegex(RuntimeError, "quota is zero"):
+        response.status_code = 401
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
+            "CLOUDFLARE_AI_WORKER_URL":"https://worker.example", "BOT_TOKEN":"wrong"
+        }):
+            with patch("lolmotion.requests.post", return_value=response):
+                with self.assertRaisesRegex(RuntimeError, "rejected authentication"):
                     IllustrationGenerator().generate({}, {"image_prompt":"test"}, 0, Path(tmp))
-                sleep.assert_not_called()
-
-    def test_transient_429_retries_then_saves_generated_image(self):
-        from lolmotion import IllustrationGenerator
-        limited = unittest.mock.Mock()
-        limited.status_code = 429
-        limited.json.return_value = {"error": {"details": [{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "1s"}]}}
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"GEMINI_API_KEY":"test"}):
-            with patch("lolmotion.requests.post", side_effect=[limited, self._ok_response()]) as post, patch("lolmotion.time.sleep") as sleep:
-                result = IllustrationGenerator().generate({}, {"image_prompt":"test"}, 0, Path(tmp))
-                self.assertTrue(result.exists())
-                self.assertEqual(result.read_bytes(), b"fake-png")
-                self.assertEqual(post.call_count, 2)
-                sleep.assert_called_once()
