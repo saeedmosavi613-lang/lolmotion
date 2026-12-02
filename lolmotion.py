@@ -147,6 +147,19 @@ def draw_wrapped_text(draw, text, center, top, font, fill, max_width, shape=lamb
     return y
 
 
+def pad_audio_to_duration(audiofile, duration):
+    """Create a WAV track padded with silence so MoviePy never reads past EOF."""
+    source = Path(audiofile)
+    padded = source.with_name(source.stem + "-padded.wav")
+    subprocess.run(
+        ["ffmpeg", "-y", "-i", str(source), "-af", "apad", "-t", f"{float(duration):.3f}", "-c:a", "pcm_s16le", str(padded)],
+        check=True, capture_output=True, text=True, timeout=180,
+    )
+    if not padded.exists() or padded.stat().st_size < 100:
+        raise RuntimeError("FFmpeg did not create a valid padded narration track")
+    return padded
+
+
 class VideoEditor:
     def render(self, story, outdir, index):
         import numpy as np
@@ -163,7 +176,9 @@ class VideoEditor:
         narration=build_narration(story)
         provider=generate_voiceover(narration,voice,audiofile)
         LOG.info("Persian narration generated with %s",provider)
-        audio=AudioFileClip(str(audiofile)); duration=max(60.0,float(audio.duration)); W,H=720,1280
+        source_audio=AudioFileClip(str(audiofile)); duration=max(60.0,float(source_audio.duration)); source_audio.close()
+        padded_audiofile=pad_audio_to_duration(audiofile,duration)
+        audio=AudioFileClip(str(padded_audiofile)); W,H=720,1280
         def font(size,bold=False):
             p="/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf" if bold else "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf"
             if not Path(p).exists(): p="/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
@@ -188,7 +203,7 @@ class VideoEditor:
             clips.append(ImageClip(np.asarray(im)).set_duration(duration/len(story["scenes"])))
         video=concatenate_videoclips(clips,method="compose").set_audio(audio.set_duration(duration)).set_duration(duration)
         video.write_videofile(str(vid),fps=24,codec="libx264",audio_codec="aac",preset="ultrafast",threads=2,logger=None)
-        video.close(); audio.close(); [c.close() for c in clips]; audiofile.unlink(missing_ok=True)
+        video.close(); audio.close(); [c.close() for c in clips]; audiofile.unlink(missing_ok=True); padded_audiofile.unlink(missing_ok=True)
         return vid,duration,voice,style
 
 class QualityController:
