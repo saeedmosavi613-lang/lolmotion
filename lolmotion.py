@@ -510,7 +510,7 @@ class IllustrationGenerator:
 
     def __init__(self):
         self.api_key = os.getenv("GEMINI_API_KEY")
-        self.model = os.getenv("GEMINI_IMAGE_MODEL", self.MODEL)
+        self.model = (os.getenv("GEMINI_IMAGE_MODEL") or self.MODEL).strip()
 
     def generate(self, story, scene, index, outdir, reference_image=None):
         if not self.api_key:
