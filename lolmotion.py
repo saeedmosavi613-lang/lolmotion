@@ -617,7 +617,7 @@ class VideoEditor:
                 footage_duration = 0.0
         scene_duration = (duration - footage_duration) / len(story["scenes"])
         illustration_generator = IllustrationGenerator()
-        strict_illustrations = self.env.get("REQUIRE_AI_ILLUSTRATIONS", os.getenv("REQUIRE_AI_ILLUSTRATIONS", "0")) == "1"
+        strict_illustrations = os.getenv("REQUIRE_AI_ILLUSTRATIONS", "0") == "1"
         previous_illustration = None
         for n,scene in enumerate(story["scenes"]):
             try:
