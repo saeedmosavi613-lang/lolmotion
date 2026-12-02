@@ -1,7 +1,7 @@
 import json, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
-from lolmotion import ComedyWriter, QualityController, VoiceDirector, GrowthAnalyst, wrap_text
+from lolmotion import ComedyWriter, QualityController, VoiceDirector, GrowthAnalyst, wrap_text, build_narration
 
 class AgentTests(unittest.TestCase):
     def test_writer_fallback_is_bilingual_original_story(self):
@@ -20,6 +20,18 @@ class AgentTests(unittest.TestCase):
     def test_wrap_text_keeps_unbroken_long_word_visible(self):
         lines = wrap_text("abcdefghijk short", 6, len)
         self.assertEqual(lines, ["abcdef", "ghijk", "short"])
+
+    def test_build_narration_does_not_repeat_hook_or_scene_captions(self):
+        story = {
+            "narration": "این متن روایت اصلی است.",
+            "hook": "این هوک نباید دوباره تکرار شود.",
+            "scenes": [{"fa": "این زیرنویس نباید دوباره خوانده شود."}],
+        }
+        narration = build_narration(story)
+        self.assertIn("این متن روایت اصلی است.", narration)
+        self.assertNotIn(story["hook"], narration)
+        self.assertNotIn(story["scenes"][0]["fa"], narration)
+
 
     def test_voice_is_selected_from_story_character(self):
         voice,style=VoiceDirector().choose({"title":"حکایت ملانصرالدین","narration":"ملانصرالدین"})
