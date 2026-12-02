@@ -40,6 +40,8 @@ jobs:
           cache: pip
       - name: Install dependencies
         run: python -m pip install --upgrade pip && pip install -r requirements.txt
+      - name: Download natural Persian Piper voice
+        run: python -m piper.download_voices fa_IR-gyro-medium --download-dir voices
       - name: Run tests
         run: python -m unittest discover -s tests -v
       - name: Generate, review and send videos to Telegram
