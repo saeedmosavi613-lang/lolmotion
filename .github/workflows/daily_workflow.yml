@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   create-review-videos:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
@@ -31,9 +31,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install FFmpeg and Persian fonts
+        timeout-minutes: 12
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-core espeak-ng
+          sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30
+          sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=30 ffmpeg fonts-noto-core espeak-ng
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
