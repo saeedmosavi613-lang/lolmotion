@@ -39,3 +39,8 @@ A guarded manual deployment workflow is available at `.github/workflows/deploy-c
 - Variable `CLOUDFLARE_KV_NAMESPACE_ID`: the 32-character ID of the existing KV namespace bound as `APPROVALS`.
 
 Then run GitHub → Actions → Deploy LOLMOTION Cloudflare Worker → Run workflow. The workflow substitutes the KV ID only in its temporary runner copy; it does not commit the ID into the repository. After a successful deployment, verify `https://<worker-host>/health`, then set the repository variable `CLOUDFLARE_AI_WORKER_URL` to the Worker base URL and test image generation. This workflow does not itself configure Telegram secrets, set the Telegram webhook, or enable TikTok publishing. A workflow file being present is not evidence that deployment has occurred.
+
+
+## Delivery model (final)
+
+LOLMOTION sends the finished MP4 and its caption to the configured Telegram chat (`CHAT_ID`). The owner downloads the video from Telegram and uploads it manually to TikTok or any other platform. No TikTok API, account connection, or automatic publishing is required or planned. Telegram's inline action is only for approving/rejecting the content for feedback and workflow tracking; it does not publish anywhere.
