@@ -69,6 +69,29 @@ class VoiceDirector:
         if any(w in text for w in ("مغز","جلسه","خانواده","دوست")): return "fa-IR-DilaraNeural","expressive_comedic"
         return "fa-IR-FaridNeural","energetic_comedic"
 
+
+def generate_voiceover(text, voice, audiofile):
+    """Generate Persian narration, falling back to Google TTS if Edge TTS is unavailable."""
+    try:
+
+        async def synthesize():
+            await edge_tts.Communicate(text, voice, rate="-8%").save(str(audiofile))
+
+        asyncio.run(synthesize())
+        return "edge-tts"
+    except Exception as edge_error:
+        LOG.warning("Edge TTS unavailable; trying gTTS fallback: %s", edge_error)
+
+    try:
+        from gtts import gTTS
+        gTTS(text=text, lang="fa").save(str(audiofile))
+        return "gtts"
+    except Exception as fallback_error:
+        raise RuntimeError(
+            "Both Persian TTS providers failed. "
+            f"Edge TTS: {edge_error}; gTTS: {fallback_error}"
+        ) from fallback_error
+
 class VideoEditor:
     def render(self, story, outdir, index):
         import numpy as np
@@ -83,9 +106,9 @@ class VideoEditor:
         voice,style=VoiceDirector().choose(story)
         outdir.mkdir(parents=True,exist_ok=True)
         vid=outdir/f"{story['id']}.mp4"; audiofile=outdir/f"{story['id']}.mp3"
-        async def voiceover():
-            await edge_tts.Communicate(story["narration"]+" "+story["hook"]+" "+" ".join(s["fa"] for s in story["scenes"])+" اگر از این داستان خوشت آمد، صفحه را دنبال کن تا قسمت بعدی را از دست ندهی.",voice,rate="-8%").save(str(audiofile))
-        asyncio.run(voiceover())
+        narration=story["narration"]+" "+story["hook"]+" "+" ".join(s["fa"] for s in story["scenes"])+" اگر از این داستان خوشت آمد، صفحه را دنبال کن تا قسمت بعدی را از دست ندهی."
+        provider=generate_voiceover(narration,voice,audiofile)
+        LOG.info("Persian narration generated with %s",provider)
         audio=AudioFileClip(str(audiofile)); duration=max(60.0,float(audio.duration)); W,H=720,1280
         def font(size,bold=False):
             p="/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf" if bold else "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf"
