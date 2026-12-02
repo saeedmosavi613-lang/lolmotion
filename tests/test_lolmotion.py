@@ -98,7 +98,8 @@ class AgentTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/"x.mp4"; p.write_bytes(b"x")
             payload={"streams":[{"codec_type":"video","width":720,"height":1280},{"codec_type":"audio"}],"format":{"duration":"65"}}
-            with patch("lolmotion.subprocess.check_output",return_value=json.dumps(payload).encode()):
+            animated_frames = b"".join(bytes([255 if i % 2 else 0]) * (32 * 32) for i in range(20))
+            with patch("lolmotion.subprocess.check_output",side_effect=[json.dumps(payload).encode(),animated_frames]):
                 result=QualityController().review(p,65,{"rights_confirmed":True,"scenes":[{"fa":"الف","en":"a"}]*5})
             self.assertTrue(result["passed"],result["issues"])
 
