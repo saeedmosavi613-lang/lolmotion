@@ -214,11 +214,83 @@ def pad_audio_to_duration(audiofile, duration):
     return padded
 
 
+class RealFootageProvider:
+    """Fetch short public-domain/Creative-Commons video b-roll from Wikimedia Commons."""
+    API = "https://commons.wikimedia.org/w/api.php"
+    TERMS = {
+        "everyday_life": "city street people",
+        "relationships": "people conversation",
+        "work_money": "market shopping",
+        "folklore": "traditional market people",
+        "proverbs": "people street",
+        "global_situations": "public square people",
+        "social_satire": "city crowd",
+    }
+    ALLOWED_LICENSES = ("cc0", "cc by", "cc-by", "public domain")
+
+    def acquire(self, story, outdir):
+        category = str(story.get("category", "everyday_life"))
+        query = self.TERMS.get(category, "city street people")
+        try:
+            response = requests.get(
+                self.API,
+                params={
+                    "action": "query", "format": "json", "generator": "search",
+                    "gsrsearch": f"filetype:video {query}", "gsrnamespace": 6,
+                    "gsrlimit": 8, "prop": "imageinfo",
+                    "iiprop": "url|extmetadata",
+                },
+                headers={"User-Agent": "LOLMOTION/1.0 (video creator)"},
+                timeout=20,
+            )
+            response.raise_for_status()
+            pages = response.json().get("query", {}).get("pages", {})
+            for page in pages.values():
+                info = (page.get("imageinfo") or [{}])[0]
+                url = info.get("url", "")
+                meta = info.get("extmetadata", {})
+                license_name = str(meta.get("LicenseShortName", {}).get("value", "")).lower()
+                if not url.lower().endswith((".mp4", ".webm", ".ogv", ".ogg")):
+                    continue
+                if not any(term in license_name for term in self.ALLOWED_LICENSES):
+                    continue
+                target = outdir / ("commons-" + re.sub(r"[^a-zA-Z0-9]+", "-", str(page.get("title", "clip")))[:48] + Path(url).suffix)
+                download = requests.get(url, stream=True, timeout=(15, 45), headers={"User-Agent": "LOLMOTION/1.0"})
+                download.raise_for_status()
+                total = 0
+                with target.open("wb") as handle:
+                    for chunk in download.iter_content(1024 * 256):
+                        if not chunk:
+                            continue
+                        total += len(chunk)
+                        if total > 24 * 1024 * 1024:
+                            raise ValueError("Commons video exceeds 24 MB safety limit")
+                        handle.write(chunk)
+                if total < 4096:
+                    target.unlink(missing_ok=True)
+                    continue
+                credit = {
+                    "provider": "Wikimedia Commons",
+                    "title": page.get("title", ""),
+                    "source_url": url,
+                    "license": meta.get("LicenseShortName", {}).get("value", ""),
+                    "artist": meta.get("Artist", {}).get("value", ""),
+                    "credit_required": "cc by" in license_name or "cc-by" in license_name,
+                }
+                (outdir / "asset_credits.json").write_text(
+                    json.dumps([credit], ensure_ascii=False, indent=2), encoding="utf-8"
+                )
+                return target, credit
+        except Exception as error:
+            LOG.info("No licensed Commons footage available for this story: %s", error)
+        return None, None
+
+
 class VideoEditor:
     def render(self, story, outdir, index):
         import numpy as np
         from PIL import Image,ImageDraw,ImageFont
-        from moviepy.editor import ImageClip,AudioFileClip,concatenate_videoclips
+        from moviepy.editor import ImageClip,AudioFileClip,VideoFileClip,concatenate_videoclips
         try:
             import arabic_reshaper
             from bidi.algorithm import get_display
@@ -245,6 +317,27 @@ class VideoEditor:
             engine=layout.BASIC if layout else None
             return ImageFont.truetype(p,size,layout_engine=engine) if Path(p).exists() else ImageFont.load_default()
         clips=[]
+        footage_path, footage_credit = RealFootageProvider().acquire(story, outdir)
+        footage_duration = 0.0
+        if footage_path:
+            try:
+                real_clip = VideoFileClip(str(footage_path), audio=False)
+                footage_duration = min(4.0, float(real_clip.duration))
+                if footage_duration >= 2.0:
+                    real_clip = (
+                        real_clip.subclip(0, footage_duration)
+                        .resize(height=H)
+                        .crop(x_center=real_clip.w * H / real_clip.h / 2, y_center=H / 2, width=W, height=H)
+                        .without_audio()
+                    )
+                    clips.append(real_clip)
+                else:
+                    real_clip.close()
+                    footage_duration = 0.0
+            except Exception as footage_error:
+                LOG.warning("Licensed real footage could not be decoded: %s", footage_error)
+                footage_duration = 0.0
+        scene_duration = (duration - footage_duration) / len(story["scenes"])
         for n,scene in enumerate(story["scenes"]):
             im=Image.new("RGB",(W,H),(18,20,45)); d=ImageDraw.Draw(im)
             for y in range(H):
@@ -270,13 +363,12 @@ class VideoEditor:
             en_top=675+max(0,(190-en_height)//2)
             draw_wrapped_text(d,scene["en"],W//2,en_top,en_font,(195,205,230),560,line_gap=6,max_lines=4)
             d.text((W//2,1120),"FOLLOW FOR YOUR DAILY LAUGH",font=font(22,True,english=True),fill=(255,207,86),anchor="mm")
-            scene_duration = duration / len(story["scenes"])
             # Gentle Ken Burns movement keeps every illustrated scene alive instead of
             # exporting a sequence of completely frozen cards.
             base_clip = ImageClip(np.asarray(im)).set_duration(scene_duration)
             animated_clip = (
                 base_clip
-                .resize(lambda t: 1.0 + 0.035 * (t / max(scene_duration, 0.1)))
+                 .resize(lambda t: 1.0 + 0.12 * (t / max(scene_duration, 0.1)))
                 .crop(x_center=W / 2, y_center=H / 2, width=W, height=H)
             )
             clips.append(animated_clip)
