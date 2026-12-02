@@ -45,7 +45,6 @@ class AgentTests(unittest.TestCase):
             p=Path(tmp)/"feedback.json"; p.write_text('{"category_weights":{"folklore":2}}')
             self.assertEqual(GrowthAnalyst().load(p)["category_weights"]["folklore"],2)
 
-if __name__=="__main__": unittest.main()
 
 from scripts.update_feedback import update
 
@@ -63,3 +62,5 @@ class FeedbackTests(unittest.TestCase):
  def test_invalid_decision_rejected(self):
   with tempfile.TemporaryDirectory() as d:
    with self.assertRaises(ValueError): update(Path(d)/"feedback.json","folklore","maybe")
+
+if __name__=="__main__": unittest.main()
