@@ -46,3 +46,20 @@ class AgentTests(unittest.TestCase):
             self.assertEqual(GrowthAnalyst().load(p)["category_weights"]["folklore"],2)
 
 if __name__=="__main__": unittest.main()
+
+from scripts.update_feedback import update
+
+class FeedbackTests(unittest.TestCase):
+ def test_approval_increases_weight(self):
+  with tempfile.TemporaryDirectory() as d:
+   r=update(Path(d)/"feedback.json","folklore","approve")
+   self.assertEqual(r["category_weights"]["folklore"],1.15)
+   self.assertEqual(r["approved"],1)
+ def test_rejection_has_floor(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d)/"feedback.json"; p.write_text(json.dumps({"category_weights":{"folklore":0.3}}))
+   r=update(p,"folklore","reject")
+   self.assertEqual(r["category_weights"]["folklore"],0.25)
+ def test_invalid_decision_rejected(self):
+  with tempfile.TemporaryDirectory() as d:
+   with self.assertRaises(ValueError): update(Path(d)/"feedback.json","folklore","maybe")
