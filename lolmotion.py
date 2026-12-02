@@ -256,14 +256,14 @@ class BugFixer:
         fixed = dict(story)
         scenes = []
         for scene in fixed.get("scenes", []):
-            fa = re.sub(r"\\s+", " ", str(scene.get("fa", "")).strip())
-            en = re.sub(r"\\s+", " ", str(scene.get("en", "")).strip())
+            fa = re.sub(r"\s+", " ", str(scene.get("fa", "")).strip())
+            en = re.sub(r"\s+", " ", str(scene.get("en", "")).strip())
             if fa and en:
                 scenes.append({"fa": fa, "en": en})
         fixed["scenes"] = scenes
-        fixed["title"] = re.sub(r"\\s+", " ", str(fixed.get("title", "داستان طنز")).strip())[:90]
-        fixed["narration"] = re.sub(r"\\s+", " ", str(fixed.get("narration", "")).strip())
-        fixed["hook"] = re.sub(r"\\s+", " ", str(fixed.get("hook", fixed["title"])).strip())
+        fixed["title"] = re.sub(r"\s+", " ", str(fixed.get("title", "داستان طنز")).strip())[:90]
+        fixed["narration"] = re.sub(r"\s+", " ", str(fixed.get("narration", "")).strip())
+        fixed["hook"] = re.sub(r"\s+", " ", str(fixed.get("hook", fixed["title"])).strip())
         fixed["bugfix_notes"] = list(issues or [])
         return fixed
 
