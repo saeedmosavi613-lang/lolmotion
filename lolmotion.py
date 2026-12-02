@@ -6,6 +6,33 @@ import requests
 LOG = logging.getLogger("lolmotion")
 
 ANIMATION_STYLE = """Cinematic 2D illustrated storybook/comic animation; expressive consistent characters with stable face, hairstyle and clothing across every scene; hand-inked dark clean outlines; richly detailed historical streets, shops, interiors and atmospheric environments; painterly cel shading; cinematic teal/amber or story-matched color grading; layered foreground, midground and background; dramatic readable lighting; vertical 9:16 composition. No photorealism, no plastic 3D, no childish flat vector art, no text, no logos, no watermarks. Keep the lead character visually identical in every scene."""
+
+def experimental_nasreddin_story():
+    """Deterministic, locked pilot story. Trend discovery cannot replace it."""
+    character = ("Mullah Nasreddin: middle-aged witty Persian village man, warm olive skin, large expressive dark eyes, "
+                 "thick black moustache, cream turban, deep teal robe, brown leather belt and worn sandals. "
+                 "AI donkey: small grey donkey, large kind eyes, one slightly bent ear, brass-and-copper mechanical "
+                 "harness with a tiny glowing blue indicator. Keep both designs identical in every frame.")
+    scenes = [
+        {"fa":"ملانصرالدین بالاخره یک الاغ خرید؛ اما این یکی هوش مصنوعی داشت!","en":"Nasreddin bought a donkey. This one had AI!","image_prompt":"Establishing shot in a richly detailed 19th-century Persian bazaar. Nasreddin proudly presents his small grey AI donkey beside a spice stall, warm morning light."},
+        {"fa":"فروشنده گفت: هرچی بپرسی جواب می‌ده؛ حتی آینده رو!","en":"The seller said it answers anything—even the future!","image_prompt":"Inside a crowded old Persian bazaar, a sly merchant demonstrates the donkey's tiny glowing brass-and-copper AI harness while Nasreddin listens suspiciously."},
+        {"fa":"ملانصرالدین پرسید: فردا پولدار می‌شم؟ الاغ گفت: اول بدهی‌هات رو بده!","en":"Will I be rich tomorrow? Pay your debts first!","image_prompt":"Medium shot: Nasreddin asks eagerly, the donkey's blue indicator glows as it answers; Nasreddin's smile collapses in comic disbelief."},
+        {"fa":"ملانصرالدین اخم کرد: من جواب مثبت می‌خواستم، نه حسابرسی!","en":"I wanted good news, not an audit!","image_prompt":"Nasreddin throws his hands up dramatically in the bazaar, donkey remains calm and clever, nearby merchants try not to laugh."},
+        {"fa":"پرسید: پس لااقل بگو چطور پولدار شم؟","en":"Then at least tell me how to get rich!","image_prompt":"Nasreddin leans close to the donkey with a conspiratorial whisper, colorful Persian rugs and lanterns behind them."},
+        {"fa":"الاغ گفت: خیلی ساده؛ منو بفروش، پولش رو بده طلبکارات!","en":"Easy. Sell me and pay your creditors!","image_prompt":"The donkey calmly points its muzzle toward a nearby auction sign; Nasreddin freezes, eyes wide, while the bazaar erupts in laughter."},
+        {"fa":"ملانصرالدین گفت: این دیگه هوش مصنوعی نیست؛ هوشِ طلبکاراست!","en":"That's not artificial intelligence. That's creditor intelligence!","image_prompt":"Final punchline wide shot: Nasreddin drags the stubbornly wise donkey away through the bazaar, both fully visible, expressive comic reactions at sunset."}
+    ]
+    narration = ("ملانصرالدین بالاخره تصمیم گرفت یک الاغ بخرد، اما این بار سراغ الاغ معمولی نرفت. "
+                 "فروشنده با افتخار گفت این یکی هوش مصنوعی دارد و هر سؤالی بپرسی جواب می‌دهد، حتی آینده را. "
+                 "ملانصرالدین ذوق کرد و پرسید: فردا پولدار می‌شوم؟ الاغ چراغ آبی روی گردنش را روشن کرد و گفت: "
+                 "اول بدهی‌هایت را بده! ملانصرالدین اخم کرد و گفت من جواب مثبت می‌خواستم، نه حسابرسی! "
+                 "بعد کمی فکر کرد و پرسید: پس لااقل بگو چطور پولدار شوم؟ الاغ خیلی خونسرد جواب داد: "
+                 "خیلی ساده؛ من را بفروش و پولش را بده طلبکارهایت! ملانصرالدین چند لحظه به الاغ خیره ماند، "
+                 "بعد رو به فروشنده کرد و گفت: این دیگر هوش مصنوعی نیست؛ هوشِ طلبکارهاست! "
+                 "از آن روز به بعد، ملانصرالدین فقط با الاغی مشورت می‌کرد که قبض و قسط‌هایش را نمی‌شناخت.")
+    return {"title":"ملانصرالدین و الاغ هوشمند","hook":"ملانصرالدین یک الاغ هوش مصنوعی خرید؛ اولین جوابش نابودش کرد!",
+            "category":"folklore","narration":narration,"character_bible":character,
+            "rights_confirmed":True,"scenes":scenes}
 TOPICS = [("زندگی روزمره","everyday_life"),("روابط و خانواده","relationships"),("کار و پول","work_money"),("ملانصرالدین و حکایت","folklore"),("ضرب‌المثل‌ها","proverbs"),("طنز اجتماعی","social_satire"),("طنز موقعیت جهانی","global_situations")]
 FALLBACKS = [
  {"category":"work_money","title":"تخفیف نجات‌بخش","hook":"رفتم خرید که پول پس‌انداز کنم؛ فروشنده گفت تخفیف ویژه داریم!","scenes":[("گفتم عالیه! چقدر تخفیف؟","I asked, how much is the discount?"),("گفت هفتاد درصد؛ فقط باید سه تا بخری!","Seventy percent, if you buy three!"),("منم سه تا خریدم که صرفه‌جویی کنم.","So I bought three to save money."),("خانه فهمیدم فقط یکی لازم داشتم.","At home, I remembered I only needed one."),("ولی از نظر حسابداری، خرید اضافه هم خودش نوعی سرمایه‌گذاریه!","In my accounting, extra shopping is an investment!")],"narration":"رفتم خرید که پول پس‌انداز کنم، چون آخر ماه بود و تصمیم گرفته بودم از این به بعد آدم حسابگری باشم. قبل از ورود به فروشگاه حتی فهرست نوشته بودم و به خودم قول داده بودم فقط چیزهای ضروری را بخرم. فروشنده با لبخند گفت تخفیف ویژه داریم. گفتم چقدر؟ گفت هفتاد درصد، فقط باید سه تا بخری. اول خواستم منطقی فکر کنم، اما کلمه تخفیف تمام منطق را خاموش کرد. سه تا خریدم و با افتخار از فروشگاه بیرون آمدم. در راه خانه هم به خودم تبریک می‌گفتم که چه معامله هوشمندانه‌ای کردم. وقتی رسیدم فهمیدم فقط یکی لازم داشتم و دو تای دیگر احتمالاً تا سال بعد در کابینت می‌مانند. همسرم پرسید پس‌اندازت کجاست؟ گفتم پولم کم نشده، فقط به شکل کالا درآمده! تازه اگر روزی به سه تا نیاز پیدا کنم، دیگر مجبور نیستم خرید کنم. از نظر حسابداری من، خرید اضافه هم نوعی سرمایه‌گذاری بلندمدت است؛ فقط هنوز بازارش را پیدا نکرده‌ام!"},
@@ -479,43 +506,46 @@ def draw_animated_scene(base_frame, t, scene_index, duration):
 
 class IllustrationGenerator:
     """Optional Gemini image generation; gracefully falls back if image access is unavailable."""
-    MODEL = "gemini-2.0-flash-preview-image-generation"
+    MODEL = "gemini-2.5-flash-image"
 
     def __init__(self):
         self.api_key = os.getenv("GEMINI_API_KEY")
         self.model = os.getenv("GEMINI_IMAGE_MODEL", self.MODEL)
 
-    def generate(self, story, scene, index, outdir):
+    def generate(self, story, scene, index, outdir, reference_image=None):
         if not self.api_key:
-            return None
+            raise RuntimeError("GEMINI_API_KEY is missing: AI illustration is mandatory in strict mode")
+        import base64
         prompt = (
             ANIMATION_STYLE + "\\nStory: " + str(story.get("title", "")) +
-            "\\nCharacter bible: " + str(story.get("character_bible", "")) +
-            "\\nScene: " + str(scene.get("image_prompt") or scene.get("fa") or story.get("hook", "")) +
-            "\\nCreate one coherent vertical 9:16 illustrated animation keyframe. "
-            "Keep the bottom 28 percent visually calm for subtitles. No letters, captions, UI or watermark."
+            "\\nCharacter bible (must remain identical): " + str(story.get("character_bible", "")) +
+            "\\nScene direction: " + str(scene.get("image_prompt") or scene.get("fa") or story.get("hook", "")) +
+            "\\nCreate a polished, richly detailed hand-illustrated 2D storybook/comic frame, not vector clipart. "
+            "Vertical 9:16 full-bleed composition. Strong cinematic staging, expressive acting, detailed historical Persian bazaar. "
+            "If a reference image is supplied, use it ONLY to preserve exact character identity, face, costume and proportions; change pose, camera and environment to match this new scene. "
+            "No lettering, subtitles, logos, UI or watermark."
         )
+        parts=[{"text":prompt}]
+        if reference_image and Path(reference_image).exists():
+            parts.append({"inlineData":{"mimeType":"image/png","data":base64.b64encode(Path(reference_image).read_bytes()).decode("ascii")}})
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.api_key}"
-        try:
-            response = requests.post(
-                url,
-                json={"contents":[{"parts":[{"text":prompt}]}],
-                      "generationConfig":{"responseModalities":["TEXT","IMAGE"]}},
-                timeout=(15, 120),
-            )
-            response.raise_for_status()
-            parts = response.json()["candidates"][0]["content"]["parts"]
-            import base64
-            for part in parts:
-                inline = part.get("inlineData") or part.get("inline_data")
-                if inline and inline.get("data"):
-                    target = Path(outdir) / f"scene-{index + 1:02d}-illustration.png"
-                    target.write_bytes(base64.b64decode(inline["data"]))
-                    return target
-            LOG.warning("Image model returned no image for scene %s", index + 1)
-        except Exception as error:
-            LOG.warning("Illustration generation unavailable for scene %s: %s", index + 1, error)
-        return None
+        response = requests.post(
+            url,
+            json={"contents":[{"parts":parts}],
+                  "generationConfig":{"responseModalities":["TEXT","IMAGE"],"imageConfig":{"aspectRatio":"9:16"}}},
+            timeout=(15, 180),
+        )
+        if response.status_code == 404:
+            raise RuntimeError(f"Image model {self.model} returned 404; verify GEMINI_IMAGE_MODEL availability")
+        response.raise_for_status()
+        parts_out = response.json()["candidates"][0]["content"]["parts"]
+        for part in parts_out:
+            inline = part.get("inlineData") or part.get("inline_data")
+            if inline and inline.get("data"):
+                target = Path(outdir) / f"scene-{index + 1:02d}-illustration.png"
+                target.write_bytes(base64.b64decode(inline["data"]))
+                return target
+        raise RuntimeError(f"Image model returned no image for scene {index + 1}")
 
 
 def cinematic_motion_frame(frame, t, duration):
@@ -587,8 +617,18 @@ class VideoEditor:
                 footage_duration = 0.0
         scene_duration = (duration - footage_duration) / len(story["scenes"])
         illustration_generator = IllustrationGenerator()
+        strict_illustrations = self.env.get("REQUIRE_AI_ILLUSTRATIONS", os.getenv("REQUIRE_AI_ILLUSTRATIONS", "0")) == "1"
+        previous_illustration = None
         for n,scene in enumerate(story["scenes"]):
-            illustration_path = illustration_generator.generate(story, scene, n, outdir)
+            try:
+                illustration_path = illustration_generator.generate(story, scene, n, outdir, previous_illustration)
+            except Exception:
+                if strict_illustrations:
+                    raise
+                LOG.exception("Optional illustration failed; using procedural fallback")
+                illustration_path = None
+            if illustration_path:
+                previous_illustration = illustration_path
             if illustration_path:
                 try:
                     art = Image.open(illustration_path).convert("RGB")
@@ -779,10 +819,19 @@ class LOLMOTION:
     def run(self,count=2,dry_run=False):
         self.data.mkdir(exist_ok=True); feedback=GrowthAnalyst().load(self.data/"feedback.json")
         bug_fixer=BugFixer(self.out)
-        topics=TrendHunter().run(feedback,max(6,count*3)); results=[]
+        experiment = self.env.get("LOLMOTION_EXPERIMENT", os.getenv("LOLMOTION_EXPERIMENT", "")).strip()
+        if experiment == "nasreddin_ai_donkey":
+            topics=[{"topic":"ملانصرالدین و الاغ هوشمند","category":"folklore"}]
+            count=1
+            locked_story=experimental_nasreddin_story()
+        else:
+            topics=TrendHunter().run(feedback,max(6,count*3))
+            locked_story=None
+        results=[]
         for i,topic in enumerate(topics):
             if len(results)>=count: break
-            story=ComedyWriter().write(topic,i); story["id"]=f"lm-{time.strftime('%Y%m%d-%H%M%S')}-{i+1}"
+            story=locked_story.copy() if locked_story is not None else ComedyWriter().write(topic,i)
+            story["id"]=f"lm-{time.strftime('%Y%m%d-%H%M%S')}-{i+1}"
             artifact=None; review=None
             for attempt in range(3):
                 try:
@@ -794,12 +843,14 @@ class LOLMOTION:
                     LOG.warning("QC retry %s: %s",attempt+1,review["issues"])
                     if any("حقوق" in x for x in review["issues"]):
                         break
+                    if locked_story is not None:
+                        break
                     story=ComedyWriter().write(topic,i+attempt+1,story,review["issues"])
                     story=bug_fixer.repair_story(story,review["issues"])
                     story["id"]=f"lm-{time.strftime('%Y%m%d-%H%M%S')}-{i+1}-r{attempt+1}"
                 except Exception as error:
                     story=bug_fixer.recover_render_error(story,error,attempt)
-                    if attempt < 2:
+                    if attempt < 2 and locked_story is None:
                         story=ComedyWriter().write(topic,i+attempt+1,story,[str(error)])
                         story=bug_fixer.repair_story(story,[str(error)])
                         story["id"]=f"lm-{time.strftime('%Y%m%d-%H%M%S')}-{i+1}-fix{attempt+1}"
