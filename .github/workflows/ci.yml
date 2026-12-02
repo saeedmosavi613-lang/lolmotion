@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install system media probe
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: ffprobe -version >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - name: Install dependencies
         run: pip install -r requirements.txt
       - name: Compile Python
