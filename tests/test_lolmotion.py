@@ -280,7 +280,7 @@ class CloudflareIllustrationTests(unittest.TestCase):
         from PIL import Image
         from lolmotion import IllustrationGenerator
         buffer = io.BytesIO()
-        Image.new("RGB", (64, 64), (120, 80, 40)).save(buffer, format="JPEG")
+        Image.new("RGB", (256, 256), (120, 80, 40)).save(buffer, format="JPEG")
         encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
         response = unittest.mock.Mock()
         response.status_code = 200
@@ -296,7 +296,7 @@ class CloudflareIllustrationTests(unittest.TestCase):
         self.assertTrue(target.exists())
         self.assertEqual(target.suffix, ".jpg")
         with Image.open(target) as image:
-            self.assertEqual(image.size, (64, 64))
+            self.assertEqual(image.size, (256, 256))
         self.assertEqual(post.call_args.args[0], "https://worker.example/generate-image")
         self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer test-token")
         self.assertEqual(post.call_args.kwargs["json"]["steps"], 4)
