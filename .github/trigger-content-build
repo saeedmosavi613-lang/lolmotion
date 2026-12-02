@@ -1,6 +1,6 @@
-FINAL PILOT REQUEST — create exactly ONE experimental video, not the normal two-video batch.
+FINAL PILOT REQUEST
 Locked story: ملانصرالدین و الاغ هوشمند.
-Use experimental_nasreddin_story() only; no trend selection, no alternate subject, no LLM rewrite.
-Generate all seven original AI-illustrated scenes in cinematic 2D storybook/comic style with stable Nasreddin and donkey character identity, Persian narration and English subtitles, vertical 9:16.
-AI image generation is mandatory. If any scene image fails, fail the run and do not send any fallback video to Telegram.
-Send to Telegram for review only. Never publish to TikTok.
+Use experimental_nasreddin_story() only; no trends and no LLM rewrite.
+Create exactly one vertical 9:16 video with seven original cinematic 2D storybook/comic AI illustrations. Preserve Nasreddin and donkey character identity across scenes. Persian narration; English subtitles.
+AI image generation is mandatory. If any scene fails, reject the run and do not send a fallback video.
+Send for Telegram approval only. Do not publish to TikTok.
