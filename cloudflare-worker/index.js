@@ -11,6 +11,19 @@ async function feedback(env,category,decision,video_id){
 export default {async fetch(request,env){
  const u=new URL(request.url);
  if(request.method==="GET"&&u.pathname==="/health")return reply({service:"LOLMOTION approval webhook",status:"ok"});
+ if(request.method==="POST"&&u.pathname==="/generate-image"){
+  const auth=request.headers.get("Authorization")||"";
+  if(!env.BOT_TOKEN||auth!=="Bearer "+env.BOT_TOKEN)return reply({error:"unauthorized"},401);
+  if(!env.AI)return reply({error:"Workers AI binding AI is not configured"},503);
+  let body;try{body=await request.json()}catch{return reply({error:"invalid JSON"},400)}
+  const prompt=String(body.prompt||"").trim();
+  if(!prompt||prompt.length>10000)return reply({error:"prompt must contain 1-10000 characters"},400);
+  try{
+   const result=await env.AI.run("@cf/black-forest-labs/flux-1-schnell",{prompt,steps:4});
+   if(!result||!result.image)return reply({error:"Workers AI returned no image"},502);
+   return reply({image:result.image,model:"@cf/black-forest-labs/flux-1-schnell"});
+  }catch(error){console.error("Workers AI image generation failed:",error);return reply({error:"image generation failed",detail:String(error).slice(0,500)},502)}
+ }
  if(request.method!=="POST"||u.pathname!=="/telegram-webhook")return reply({error:"not found"},404);
  if(request.headers.get("X-Telegram-Bot-Api-Secret-Token")!==env.TELEGRAM_WEBHOOK_SECRET)return reply({error:"unauthorized"},401);
  const update=await request.json(),q=update.callback_query;if(!q)return reply({ok:true,ignored:true});
