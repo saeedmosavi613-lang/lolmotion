@@ -1,0 +1,171 @@
+"""LOLMOTION: six-role autonomous comedy video pipeline."""
+import asyncio, json, logging, os, re, subprocess, time, xml.etree.ElementTree as ET
+from pathlib import Path
+import requests
+
+LOG = logging.getLogger("lolmotion")
+TOPICS = [("زندگی روزمره","everyday_life"),("روابط و خانواده","relationships"),("کار و پول","work_money"),("ملانصرالدین و حکایت","folklore"),("ضرب‌المثل‌ها","proverbs"),("طنز اجتماعی","social_satire"),("طنز موقعیت جهانی","global_situations")]
+FALLBACKS = [
+ {"category":"work_money","title":"تخفیف نجات‌بخش","hook":"رفتم خرید که پول پس‌انداز کنم؛ فروشنده گفت تخفیف ویژه داریم!","scenes":[("گفتم عالیه! چقدر تخفیف؟","I asked, how much is the discount?"),("گفت هفتاد درصد؛ فقط باید سه تا بخری!","Seventy percent, if you buy three!"),("منم سه تا خریدم که صرفه‌جویی کنم.","So I bought three to save money."),("خانه فهمیدم فقط یکی لازم داشتم.","At home, I remembered I only needed one."),("ولی از نظر حسابداری، خرید اضافه هم خودش نوعی سرمایه‌گذاریه!","In my accounting, extra shopping is an investment!")],"narration":"رفتم خرید که پول پس‌انداز کنم. فروشنده گفت تخفیف ویژه داریم. گفتم چقدر؟ گفت هفتاد درصد، فقط باید سه تا بخری. من هم سه تا خریدم تا صرفه‌جویی کنم. خانه که رسیدم فهمیدم فقط یکی لازم داشتم. اما از نظر حسابداری من، دو خرید اضافه یعنی دو فرصت صرفه‌جویی که نمی‌شد از دست داد!"},
+ {"category":"everyday_life","title":"جلسه اضطراری با مغز","hook":"امشب تصمیم گرفتم زود بخوابم؛ مغزم جلسه فوق‌العاده تشکیل داد.","scenes":[("ساعت یازده: بخوابیم که فردا سرحال باشیم.","11 PM: Let's sleep early."),("مغزم: یادت هست سال‌ها پیش چی گفتی؟","My brain: Remember what you said years ago?"),("من: الان وقت این خاطره نیست!","Me: This is not the time!"),("مغزم: پس سؤال مهم؛ پنگوئن‌ها زانو دارند؟","My brain: Do penguins have knees?"),("ساعت سه صبح شد و جلسه هنوز ادامه داشت.","It's 3 AM. The meeting is still going.")],"narration":"امشب تصمیم گرفتم زود بخوابم تا فردا سرحال باشم. ساعت یازده چراغ را خاموش کردم. مغزم گفت یادت هست چند سال پیش چه حرف خجالت‌آوری زدی؟ گفتم الان وقتش نیست. گفت پس یک سؤال مهم‌تر: پنگوئن‌ها زانو دارند؟ از آن لحظه جلسه اضطراری شروع شد و ساعت سه صبح هنوز دستور جلسه تمام نشده بود!"},
+ {"category":"relationships","title":"فقط پنج دقیقه","hook":"وقتی می‌گویی پنج دقیقه دیگر آماده‌ام و همه می‌دانند یعنی چه.","scenes":[("گفتم پنج دقیقه دیگه آماده‌ام.","I said, five more minutes."),("اول فقط یک پیام جواب می‌دادم.","I only had one message to answer."),("بعد یک ویدئوی سی ثانیه‌ای دیدم.","Then I watched a 30-second video."),("بعد دنبال شارژر گشتم.","Then I looked for my charger."),("پنج دقیقه برای من یک مفهوم فلسفیه!","Five minutes is a philosophical concept!")],"narration":"گفتم فقط پنج دقیقه دیگر آماده‌ام. اول باید یک پیام جواب می‌دادم. بعد یک ویدئوی سی ثانیه‌ای دیدم. بعد شارژر را پیدا کردم. بعد یادم افتاد اصلاً دنبال چه چیزی می‌گشتم. وقتی بالاخره آماده شدم، فهمیدم پنج دقیقه برای من زمان نیست؛ یک مفهوم فلسفی است!"}
+]
+
+def gemini(prompt):
+    key=os.getenv("GEMINI_API_KEY")
+    if not key: return None
+    model=os.getenv("GEMINI_MODEL","gemini-2.5-flash")
+    url=f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+    r=requests.post(url,json={"contents":[{"parts":[{"text":prompt}]}],"generationConfig":{"responseMimeType":"application/json","temperature":0.9}},timeout=60)
+    r.raise_for_status()
+    return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+
+class TrendHunter:
+    """Trend discovery is inspiration only; it never grants clip reuse rights."""
+    def run(self, feedback, count=8):
+        found=[]
+        for geo in ("US","IR"):
+            try:
+                r=requests.get(f"https://trends.google.com/trending/rss?geo={geo}",timeout=10,headers={"User-Agent":"LOLMOTION/1.0"})
+                r.raise_for_status()
+                root=ET.fromstring(r.content)
+                for item in root.findall(".//item")[:6]:
+                    title=(item.findtext("title") or "").strip()
+                    if title: found.append({"topic":f"ایده طنز از ترند روز: {title}","category":"global_situations"})
+            except Exception as e: LOG.info("Trend feed unavailable: %s",e)
+        weights=feedback.get("category_weights",{})
+        ranked=sorted(TOPICS,key=lambda x:float(weights.get(x[1],1)),reverse=True)
+        offset=int(time.strftime("%j"))%len(ranked)
+        found += [{"topic":name,"category":cat} for name,cat in ranked[offset:]+ranked[:offset]]
+        unique=[]; seen=set()
+        for x in found:
+            k=(x["topic"],x["category"])
+            if k not in seen: unique.append(x); seen.add(k)
+            if len(unique)>=count: break
+        return unique
+
+class ComedyWriter:
+    def write(self, topic, seed=0, previous=None, issues=None):
+        if previous:
+            prompt=("سناریوی طنز فارسی زیر را با حفظ ایده اصلی اصلاح کن. ایرادها: "+json.dumps(issues,ensure_ascii=False)+
+                   " خروجی فقط JSON شامل title,hook,category,narration,scenes باشد. scenes آرایه ۶ تا ۹ شیء با fa و en. سناریو جسورانه اما غیرتوهین‌آمیز و دارای پایان غافلگیرکننده باشد: "+
+                   json.dumps(previous,ensure_ascii=False))
+        else:
+            prompt=("یک داستان طنز فارسی کاملاً تازه و جسورانه اما غیرتوهین‌آمیز برای ویدئوی ۶۰ تا ۷۵ ثانیه‌ای بساز. "+
+                    "فقط JSON شامل title,hook,category,narration,scenes باشد. scenes آرایه ۶ تا ۹ شیء با fa و en، زیرنویس انگلیسی طبیعی و کوتاه، پایان غافلگیرکننده. موضوع: "+topic["topic"])
+        try:
+            data=gemini(prompt)
+            if data and len(data.get("scenes",[]))>=5 and data.get("narration"): return data
+        except Exception as e: LOG.warning("Gemini fallback: %s",e)
+        matches=[x for x in FALLBACKS if x["category"]==topic["category"]]
+        item=(matches or FALLBACKS)[seed%len(matches or FALLBACKS)]
+        return {"title":item["title"],"hook":item["hook"],"category":item["category"],"narration":item["narration"],
+                "scenes":[{"fa":a,"en":b} for a,b in item["scenes"]]}
+
+class VoiceDirector:
+    def choose(self, story):
+        text=story["title"]+story["narration"]
+        if any(w in text for w in ("ملانصرالدین","حکایت","کدخدا")): return "fa-IR-FaridNeural","wise_playful"
+        if any(w in text for w in ("مغز","جلسه","خانواده","دوست")): return "fa-IR-DilaraNeural","expressive_comedic"
+        return "fa-IR-FaridNeural","energetic_comedic"
+
+class VideoEditor:
+    def render(self, story, outdir, index):
+        import numpy as np
+        from PIL import Image,ImageDraw,ImageFont
+        from moviepy.editor import ImageClip,AudioFileClip,concatenate_videoclips
+        import edge_tts
+        try:
+            import arabic_reshaper
+            from bidi.algorithm import get_display
+            shape=lambda s:get_display(arabic_reshaper.reshape(s))
+        except Exception: shape=lambda s:s
+        voice,style=VoiceDirector().choose(story)
+        outdir.mkdir(parents=True,exist_ok=True)
+        vid=outdir/f"{story['id']}.mp4"; audiofile=outdir/f"{story['id']}.mp3"
+        async def voiceover():
+            await edge_tts.Communicate(story["narration"]+" "+" ".join(s["fa"] for s in story["scenes"]),voice,rate="-8%").save(str(audiofile))
+        asyncio.run(voiceover())
+        audio=AudioFileClip(str(audiofile)); duration=max(60.0,float(audio.duration)); W,H=720,1280
+        def font(size,bold=False):
+            p="/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf" if bold else "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf"
+            if not Path(p).exists(): p="/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+            return ImageFont.truetype(p,size) if Path(p).exists() else ImageFont.load_default()
+        clips=[]
+        for n,scene in enumerate(story["scenes"]):
+            im=Image.new("RGB",(W,H),(18,20,45)); d=ImageDraw.Draw(im)
+            for y in range(H):
+                p=y/H; d.line((0,y,W,y),fill=(int(18+15*p),int(18+8*p),int(45+30*p)))
+            d.text((W//2,100),"LOLMOTION",font=font(34,True),fill=(255,207,86),anchor="mm")
+            d.rounded_rectangle((45,160,W-45,170),radius=5,fill=(70,70,100))
+            d.rounded_rectangle((45,160,45+int((W-90)*(n+1)/len(story["scenes"])),170),radius=5,fill=(255,207,86))
+            d.text((W//2,285),shape(story["title"]),font=font(36,True),fill=(255,225,160),anchor="mm")
+            d.rounded_rectangle((45,390,W-45,870),radius=30,fill=(35,40,78),outline=(255,207,86),width=3)
+            d.text((W//2,555),shape(scene["fa"]),font=font(39,True),fill="white",anchor="mm")
+            d.text((W//2,710),scene["en"],font=font(26),fill=(195,205,230),anchor="mm")
+            d.text((W//2,1120),"FOLLOW FOR YOUR DAILY LAUGH",font=font(22,True),fill=(255,207,86),anchor="mm")
+            clips.append(ImageClip(np.asarray(im)).set_duration(duration/len(story["scenes"])))
+        video=concatenate_videoclips(clips,method="compose").set_audio(audio.set_duration(duration)).set_duration(duration)
+        video.write_videofile(str(vid),fps=24,codec="libx264",audio_codec="aac",preset="ultrafast",threads=2,logger=None)
+        video.close(); audio.close(); [c.close() for c in clips]; audiofile.unlink(missing_ok=True)
+        return vid,duration,voice,style
+
+class QualityController:
+    def review(self, path, duration, story):
+        issues=[]
+        if not story.get("rights_confirmed",True): issues.append("حقوق منبع تأیید نشده")
+        if len(story.get("scenes",[]))<5 or any(not s.get("fa") or not s.get("en") for s in story.get("scenes",[])): issues.append("زیرنویس یا صحنه ناقص")
+        try:
+            raw=subprocess.check_output(["ffprobe","-v","error","-show_entries","stream=codec_type,width,height:format=duration","-of","json",str(path)],stderr=subprocess.STDOUT,timeout=20)
+            data=json.loads(raw); streams=data["streams"]; v=next(s for s in streams if s["codec_type"]=="video")
+            a=any(s["codec_type"]=="audio" for s in streams); actual=float(data["format"]["duration"])
+            if abs(v["width"]/v["height"]-9/16)>0.015: issues.append("نسبت تصویر باید ۹:۱۶ باشد")
+            if not a: issues.append("صدای روایت وجود ندارد")
+            if actual<60 or duration<60: issues.append("مدت ویدئو کمتر از ۶۰ ثانیه است")
+        except Exception as e: issues.append("بررسی فنی ویدئو ناموفق: "+str(e))
+        return {"passed":not issues,"score":max(0,100-25*len(issues)),"issues":issues}
+
+class GrowthAnalyst:
+    def load(self,path):
+        try: return json.loads(path.read_text(encoding="utf-8"))
+        except Exception: return {"category_weights":{},"approved":0,"rejected":0}
+
+class PublishingManager:
+    def send(self,path,story,score,env):
+        token,chat=env.get("BOT_TOKEN"),env.get("CHAT_ID")
+        if not token or not chat: raise RuntimeError("GitHub secrets BOT_TOKEN and CHAT_ID are required")
+        caption=(f"🎬 LOLMOTION | {story['title']}\n\n{story['hook']}\n\n{story.get('caption_en','A little comedy, a lot of truth.')}\n\n#LOLMOTION #طنز #Comedy #Funny\nکیفیت: {score}/100\nدسته: {story['category']}\nشناسه: {story['id']}")[:1024]
+        keyboard={"inline_keyboard":[[{"text":"✅ تأیید انتشار","callback_data":"approve:"+story["id"]},{"text":"❌ رد","callback_data":"reject:"+story["id"]}]]}
+        with path.open("rb") as f:
+            r=requests.post(f"https://api.telegram.org/bot{token}/sendVideo",data={"chat_id":chat,"caption":caption,"reply_markup":json.dumps(keyboard,ensure_ascii=False)},files={"video":(path.name,f,"video/mp4")},timeout=180)
+        r.raise_for_status(); result=r.json()
+        if not result.get("ok"): raise RuntimeError(str(result))
+        return result["result"]
+
+class LOLMOTION:
+    def __init__(self,root=None,env=None):
+        self.root=Path(root or "."); self.env=dict(os.environ if env is None else env)
+        self.out=self.root/"output"; self.data=self.root/"data"
+    def run(self,count=2,dry_run=False):
+        self.data.mkdir(exist_ok=True); feedback=GrowthAnalyst().load(self.data/"feedback.json")
+        topics=TrendHunter().run(feedback,max(6,count*3)); results=[]
+        for i,topic in enumerate(topics):
+            if len(results)>=count: break
+            story=ComedyWriter().write(topic,i); story["id"]=f"lm-{time.strftime('%Y%m%d-%H%M%S')}-{i+1}"
+            artifact=None; review=None
+            for attempt in range(3):
+                path,duration,voice,style=VideoEditor().render(story,self.out,i)
+                artifact=path; review=QualityController().review(path,duration,story)
+                if review["passed"]: break
+                LOG.warning("QC retry %s: %s",attempt+1,review["issues"])
+                if any("حقوق" in x for x in review["issues"]): break
+                story=ComedyWriter().write(topic,i+attempt+1,story,review["issues"])
+                story["id"]=f"lm-{time.strftime('%Y%m%d-%H%M%S')}-{i+1}-r{attempt+1}"
+            if not review or not review["passed"]:
+                results.append({"status":"rejected","story_id":story["id"],"issues":review["issues"] if review else []}); continue
+            if dry_run: results.append({"status":"ready_for_approval","story_id":story["id"],"video":str(artifact),"quality_score":review["score"]})
+            else:
+                message=PublishingManager().send(artifact,story,review["score"],self.env)
+                results.append({"status":"sent_for_approval","story_id":story["id"],"telegram_message_id":message.get("message_id"),"quality_score":review["score"]})
+        self.out.mkdir(exist_ok=True,parents=True); (self.out/"run_report.json").write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding="utf-8")
+        return results
