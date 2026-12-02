@@ -1,0 +1,70 @@
+name: Deploy LOLMOTION Cloudflare Worker
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lolmotion-cloudflare-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate deployment settings
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CF_KV_NAMESPACE_ID: ${{ vars.CLOUDFLARE_KV_NAMESPACE_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CF_API_TOKEN" || { echo "::error::Missing repository secret CLOUDFLARE_API_TOKEN"; exit 1; }
+          test -n "$CF_ACCOUNT_ID" || { echo "::error::Missing repository variable CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          test -n "$CF_KV_NAMESPACE_ID" || { echo "::error::Missing repository variable CLOUDFLARE_KV_NAMESPACE_ID"; exit 1; }
+          if ! [[ "$CF_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
+            echo "::error::CLOUDFLARE_ACCOUNT_ID must be a 32-character hexadecimal account ID"
+            exit 1
+          fi
+          if ! [[ "$CF_KV_NAMESPACE_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
+            echo "::error::CLOUDFLARE_KV_NAMESPACE_ID must be a 32-character hexadecimal KV namespace ID"
+            exit 1
+          fi
+
+      - name: Configure KV namespace without committing identifiers
+        env:
+          CF_KV_NAMESPACE_ID: ${{ vars.CLOUDFLARE_KV_NAMESPACE_ID }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          p = Path("cloudflare-worker/wrangler.toml")
+          s = p.read_text(encoding="utf-8")
+          placeholder = "REPLACE_WITH_CLOUDFLARE_KV_NAMESPACE_ID"
+          value = os.environ["CF_KV_NAMESPACE_ID"]
+          if placeholder not in s:
+              raise SystemExit("Expected KV placeholder was not found; refusing to rewrite config.")
+          p.write_text(s.replace(placeholder, value), encoding="utf-8")
+          PY
+
+      - name: Install Wrangler
+        run: npm install --global wrangler@4
+
+      - name: Deploy Worker
+        working-directory: cloudflare-worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: wrangler deploy --config wrangler.toml
+
+      - name: Print post-deploy checks
+        run: |
+          echo "Deployment command completed. Verify the Worker health endpoint and configure the GitHub variable CLOUDFLARE_AI_WORKER_URL to the deployed workers.dev base URL."
+          echo "Health endpoint path: /health"
+          echo "Image endpoint path: /generate-image"
