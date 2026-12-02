@@ -270,7 +270,16 @@ class VideoEditor:
             en_top=675+max(0,(190-en_height)//2)
             draw_wrapped_text(d,scene["en"],W//2,en_top,en_font,(195,205,230),560,line_gap=6,max_lines=4)
             d.text((W//2,1120),"FOLLOW FOR YOUR DAILY LAUGH",font=font(22,True,english=True),fill=(255,207,86),anchor="mm")
-            clips.append(ImageClip(np.asarray(im)).set_duration(duration/len(story["scenes"])))
+            scene_duration = duration / len(story["scenes"])
+            # Gentle Ken Burns movement keeps every illustrated scene alive instead of
+            # exporting a sequence of completely frozen cards.
+            base_clip = ImageClip(np.asarray(im)).set_duration(scene_duration)
+            animated_clip = (
+                base_clip
+                .resize(lambda t: 1.0 + 0.035 * (t / max(scene_duration, 0.1)))
+                .crop(x_center=W / 2, y_center=H / 2, width=W, height=H)
+            )
+            clips.append(animated_clip)
         video=concatenate_videoclips(clips,method="compose").set_audio(audio.set_duration(duration)).set_duration(duration)
         video.write_videofile(str(vid),fps=24,codec="libx264",audio_codec="aac",preset="ultrafast",threads=2,logger=None)
         video.close(); audio.close(); [c.close() for c in clips]; audiofile.unlink(missing_ok=True); padded_audiofile.unlink(missing_ok=True)
@@ -288,6 +297,33 @@ class QualityController:
             if abs(v["width"]/v["height"]-9/16)>0.015: issues.append("نسبت تصویر باید ۹:۱۶ باشد")
             if not a: issues.append("صدای روایت وجود ندارد")
             if actual<60 or duration<60: issues.append("مدت ویدئو کمتر از ۶۰ ثانیه است")
+            # Sample two frames per second and compare pixels. A technically valid
+            # slideshow with frozen cards must not receive a perfect QC score.
+            try:
+                import numpy as np
+                frames = subprocess.check_output(
+                    ["ffmpeg", "-v", "error", "-i", str(path), "-vf",
+                     "fps=2,scale=32:32,format=gray", "-an", "-f", "rawvideo",
+                     "-pix_fmt", "gray", "pipe:1"],
+                    stderr=subprocess.STDOUT, timeout=45,
+                )
+                frame_size = 32 * 32
+                count = len(frames) // frame_size
+                if count < 8:
+                    issues.append("فریم کافی برای بررسی حرکت وجود ندارد")
+                else:
+                    samples = np.frombuffer(frames[:count * frame_size], dtype=np.uint8).reshape(count, frame_size)
+                    differences = np.mean(np.abs(np.diff(samples.astype(np.int16), axis=0)), axis=1)
+                    moving = differences > 1.2
+                    motion_ratio = float(np.mean(moving))
+                    longest_still = current_still = 0
+                    for is_moving in moving:
+                        current_still = 0 if is_moving else current_still + 1
+                        longest_still = max(longest_still, current_still)
+                    if motion_ratio < 0.12 or longest_still > 8:
+                        issues.append("حرکت تصویری کافی نیست؛ خروجی شبیه اسلاید ثابت است")
+            except Exception as motion_error:
+                issues.append("بررسی حرکت تصویر ناموفق: " + str(motion_error))
         except Exception as e: issues.append("بررسی فنی ویدئو ناموفق: "+str(e))
         return {"passed":not issues,"score":max(0,100-25*len(issues)),"issues":issues}
 
