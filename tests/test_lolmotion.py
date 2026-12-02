@@ -226,3 +226,23 @@ class MotionQualityTests(unittest.TestCase):
             self.assertFalse(result["passed"])
             self.assertTrue(any("حرکت" in issue for issue in result["issues"]))
             self.assertEqual(check.call_count, 2)
+
+
+class CinematicIllustrationTests(unittest.TestCase):
+    def test_image_generator_gracefully_falls_back_without_api_key(self):
+        from lolmotion import IllustrationGenerator
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertIsNone(IllustrationGenerator().generate({}, {}, 0, Path(".")))
+
+    def test_cinematic_motion_preserves_vertical_frame_dimensions(self):
+        import numpy as np
+        from lolmotion import cinematic_motion_frame
+        frame = np.zeros((1280, 720, 3), dtype=np.uint8)
+        moved = cinematic_motion_frame(frame, 2.0, 8.0)
+        self.assertEqual(moved.shape, frame.shape)
+
+    def test_storybook_style_requires_character_continuity(self):
+        from lolmotion import ANIMATION_STYLE
+        self.assertIn("identical", ANIMATION_STYLE)
+        self.assertIn("9:16", ANIMATION_STYLE)
+        self.assertIn("storybook", ANIMATION_STYLE)
