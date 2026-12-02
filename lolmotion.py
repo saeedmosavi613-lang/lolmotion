@@ -38,7 +38,9 @@ def gemini(prompt):
                 response.raise_for_status()
                 result = response.json()
                 text = result["candidates"][0]["content"]["parts"][0]["text"]
-                return json.loads(text)
+                data = json.loads(text)
+                LOG.info("Gemini story content generated successfully with model %s", model)
+                return data
             except (requests.RequestException, KeyError, IndexError, TypeError, ValueError) as error:
                 errors.append(f"{model} attempt {attempt + 1}: {error}")
                 LOG.warning("Gemini model %s failed (attempt %s/2): %s", model, attempt + 1, error)
