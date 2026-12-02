@@ -245,6 +245,55 @@ class QualityController:
         except Exception as e: issues.append("بررسی فنی ویدئو ناموفق: "+str(e))
         return {"passed":not issues,"score":max(0,100-25*len(issues)),"issues":issues}
 
+
+class BugFixer:
+    """Self-healing runtime agent: repairs recoverable story/render failures and records incidents."""
+    def __init__(self, outdir):
+        self.outdir = Path(outdir)
+        self.incidents = []
+
+    def repair_story(self, story, issues):
+        fixed = dict(story)
+        scenes = []
+        for scene in fixed.get("scenes", []):
+            fa = re.sub(r"\\s+", " ", str(scene.get("fa", "")).strip())
+            en = re.sub(r"\\s+", " ", str(scene.get("en", "")).strip())
+            if fa and en:
+                scenes.append({"fa": fa, "en": en})
+        fixed["scenes"] = scenes
+        fixed["title"] = re.sub(r"\\s+", " ", str(fixed.get("title", "داستان طنز")).strip())[:90]
+        fixed["narration"] = re.sub(r"\\s+", " ", str(fixed.get("narration", "")).strip())
+        fixed["hook"] = re.sub(r"\\s+", " ", str(fixed.get("hook", fixed["title"])).strip())
+        fixed["bugfix_notes"] = list(issues or [])
+        return fixed
+
+    def recover_render_error(self, story, error, attempt):
+        message = f"{type(error).__name__}: {error}"
+        self.incidents.append({"stage": "render", "attempt": attempt + 1, "story_id": story.get("id"), "error": message})
+        LOG.exception("BugFixer caught render failure (attempt %s): %s", attempt + 1, message)
+        for suffix in (".mp4", ".wav", "-padded.wav"):
+            candidate = self.outdir / f"{story.get('id', 'unknown')}{suffix}"
+            try:
+                if candidate.exists() and candidate.stat().st_size < 1024:
+                    candidate.unlink()
+            except OSError:
+                LOG.warning("BugFixer could not clean partial file %s", candidate)
+        return self.repair_story(story, [message])
+
+    def save_report(self):
+        if not self.incidents:
+            return
+        self.outdir.mkdir(parents=True, exist_ok=True)
+        report = self.outdir / "bugfix_report.json"
+        existing = []
+        if report.exists():
+            try:
+                existing = json.loads(report.read_text(encoding="utf-8"))
+            except Exception:
+                existing = []
+        report.write_text(json.dumps(existing + self.incidents, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 class GrowthAnalyst:
     def load(self,path):
         try: return json.loads(path.read_text(encoding="utf-8"))
@@ -268,24 +317,41 @@ class LOLMOTION:
         self.out=self.root/"output"; self.data=self.root/"data"
     def run(self,count=2,dry_run=False):
         self.data.mkdir(exist_ok=True); feedback=GrowthAnalyst().load(self.data/"feedback.json")
+        bug_fixer=BugFixer(self.out)
         topics=TrendHunter().run(feedback,max(6,count*3)); results=[]
         for i,topic in enumerate(topics):
             if len(results)>=count: break
             story=ComedyWriter().write(topic,i); story["id"]=f"lm-{time.strftime('%Y%m%d-%H%M%S')}-{i+1}"
             artifact=None; review=None
             for attempt in range(3):
-                path,duration,voice,style=VideoEditor().render(story,self.out,i)
-                artifact=path; review=QualityController().review(path,duration,story)
-                if review["passed"]: break
-                LOG.warning("QC retry %s: %s",attempt+1,review["issues"])
-                if any("حقوق" in x for x in review["issues"]): break
-                story=ComedyWriter().write(topic,i+attempt+1,story,review["issues"])
-                story["id"]=f"lm-{time.strftime('%Y%m%d-%H%M%S')}-{i+1}-r{attempt+1}"
+                try:
+                    path,duration,voice,style=VideoEditor().render(story,self.out,i)
+                    artifact=path
+                    review=QualityController().review(path,duration,story)
+                    if review["passed"]:
+                        break
+                    LOG.warning("QC retry %s: %s",attempt+1,review["issues"])
+                    if any("حقوق" in x for x in review["issues"]):
+                        break
+                    story=ComedyWriter().write(topic,i+attempt+1,story,review["issues"])
+                    story=bug_fixer.repair_story(story,review["issues"])
+                    story["id"]=f"lm-{time.strftime('%Y%m%d-%H%M%S')}-{i+1}-r{attempt+1}"
+                except Exception as error:
+                    story=bug_fixer.recover_render_error(story,error,attempt)
+                    if attempt < 2:
+                        story=ComedyWriter().write(topic,i+attempt+1,story,[str(error)])
+                        story=bug_fixer.repair_story(story,[str(error)])
+                        story["id"]=f"lm-{time.strftime('%Y%m%d-%H%M%S')}-{i+1}-fix{attempt+1}"
+                    else:
+                        review={"passed":False,"score":0,"issues":[f"خطای غیرقابل‌بازیابی: {error}"]}
+                        break
             if not review or not review["passed"]:
                 results.append({"status":"rejected","story_id":story["id"],"issues":review["issues"] if review else []}); continue
             if dry_run: results.append({"status":"ready_for_approval","story_id":story["id"],"video":str(artifact),"quality_score":review["score"]})
             else:
                 message=PublishingManager().send(artifact,story,review["score"],self.env)
                 results.append({"status":"sent_for_approval","story_id":story["id"],"telegram_message_id":message.get("message_id"),"quality_score":review["score"]})
-        self.out.mkdir(exist_ok=True,parents=True); (self.out/"run_report.json").write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding="utf-8")
+        self.out.mkdir(exist_ok=True,parents=True)
+        bug_fixer.save_report()
+        (self.out/"run_report.json").write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding="utf-8")
         return results
