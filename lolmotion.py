@@ -12,13 +12,41 @@ FALLBACKS = [
 ]
 
 def gemini(prompt):
-    key=os.getenv("GEMINI_API_KEY")
-    if not key: return None
-    model=os.getenv("GEMINI_MODEL","gemini-2.5-flash")
-    url=f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
-    r=requests.post(url,json={"contents":[{"parts":[{"text":prompt}]}],"generationConfig":{"responseMimeType":"application/json","temperature":0.9}},timeout=60)
-    r.raise_for_status()
-    return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+    """Generate JSON with bounded retries and a secondary model for transient outages."""
+    key = os.getenv("GEMINI_API_KEY")
+    if not key:
+        return None
+
+    primary = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip()
+    fallback_models = [
+        model.strip()
+        for model in os.getenv("GEMINI_FALLBACK_MODELS", "gemini-3.5-flash-lite").split(",")
+        if model.strip()
+    ]
+    models = list(dict.fromkeys([primary, *fallback_models]))
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.9},
+    }
+    errors = []
+
+    for model in models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+        for attempt in range(2):
+            try:
+                response = requests.post(url, json=payload, timeout=(10, 40))
+                response.raise_for_status()
+                result = response.json()
+                text = result["candidates"][0]["content"]["parts"][0]["text"]
+                return json.loads(text)
+            except (requests.RequestException, KeyError, IndexError, TypeError, ValueError) as error:
+                errors.append(f"{model} attempt {attempt + 1}: {error}")
+                LOG.warning("Gemini model %s failed (attempt %s/2): %s", model, attempt + 1, error)
+                if attempt == 0:
+                    time.sleep(2)
+        LOG.warning("Gemini primary/fallback model exhausted: %s", model)
+
+    raise RuntimeError("All Gemini models failed: " + " | ".join(errors[-4:]))
 
 class TrendHunter:
     """Trend discovery is inspiration only; it never grants clip reuse rights."""
